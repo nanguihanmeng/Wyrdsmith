@@ -35,10 +35,30 @@ local function ShowCrack(inst)
     inst.SoundEmitter:PlaySound("dontstarve/common/destroy_stone")
 end
 
+local function family_at_rock(inst)
+    local x, _, z = inst.Transform:GetWorldPosition()
+    return Terrain.ClassifyAtPoint(TheWorld.Map, x, z, TheWorld:HasTag("shipwrecked"))
+end
+
+local function remove_broken_rock(inst)
+    inst.rf_meteor_dropped = true
+    inst.persists = false
+    SetVisual(inst, "break")
+    ShowCrack(inst)
+    inst:DoTaskInTime(0.65, inst.Remove)
+end
+
 local function DropOre(inst)
     if inst.rf_meteor_dropped or inst.rf_meteor_loot == nil then
         return
     end
+    -- Older pending records may have qualities but no terrain family.
+    local family = inst.rf_meteor_family or family_at_rock(inst)
+    if Catalog.Families[family] == nil then
+        remove_broken_rock(inst)
+        return
+    end
+    inst.rf_meteor_family = family
     local x, _, z = inst.Transform:GetWorldPosition()
     local drop_x, drop_z = Terrain.FindDropPoint(TheWorld.Map, x, z, inst)
     if drop_x == nil then
@@ -51,7 +71,7 @@ local function DropOre(inst)
     end
     for quality = 1, 3 do
         if counts[quality] ~= nil then
-            local ore = SpawnPrefab(Catalog.OrePrefab(inst.rf_meteor_family, quality))
+            local ore = SpawnPrefab(Catalog.OrePrefab(family, quality))
             if ore == nil then
                 for _, staged in ipairs(drops) do
                     staged:Remove()
@@ -63,25 +83,26 @@ local function DropOre(inst)
             drops[#drops + 1] = ore
         end
     end
-    inst.rf_meteor_dropped = true
-    inst.persists = false
+    remove_broken_rock(inst)
     for _, ore in ipairs(drops) do
         ore.Transform:SetPosition(drop_x, 0, drop_z)
         ore.components.inventoryitem:OnDropped(true)
     end
-    SetVisual(inst, "break")
-    ShowCrack(inst)
-    inst:DoTaskInTime(0.65, inst.Remove)
 end
 
 local function FinishMining(inst)
     if inst.rf_meteor_loot ~= nil then
         return
     end
-    inst.rf_meteor_loot = Rules.RollLoot()
     inst.components.workable:SetWorkable(false)
     inst:AddTag("NOCLICK")
     inst.Physics:SetActive(false)
+    inst.rf_meteor_family = family_at_rock(inst)
+    if inst.rf_meteor_family == nil then
+        remove_broken_rock(inst)
+        return
+    end
+    inst.rf_meteor_loot = Rules.RollLoot()
     DropOre(inst)
 end
 
@@ -107,10 +128,7 @@ local function OnSave(inst, data)
 end
 
 local function OnLoad(inst, data)
-    if data == nil or Catalog.Families[data.family] == nil then
-        inst:DoTaskInTime(0, inst.Remove)
-        return
-    end
+    data = data or {}
     SetFamily(inst, data.family)
     local hits = math.floor(math.clamp(tonumber(data.hits) or 0, 0, Rules.RequiredHits))
     inst.rf_meteor_stage = Rules.StageForHits(hits)
