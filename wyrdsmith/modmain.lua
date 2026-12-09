@@ -1,0 +1,192 @@
+-- Wyrdsmith 命运锻造师 · 正式源码维护入口
+-- 从正式源码库维护下一版。发行版号只改相邻 modinfo.lua 的 version，规则/存档版本由各自模块管理。
+-- 下列 require 是实际主入口。服务端存档见 scripts/components 与各 prefab 的 OnSave/OnLoad。
+-- 制作和终局铸造见 crafting/；品质、属性、耐久及升级规则见 equipment/。
+-- 陨石调度、矿系、台词和地形见 meteors/；地面动画与矿物图集从 prefabs/rf_meteor.lua 加载。
+-- 暗影操控器开槽与精炼、炼金引擎复铸见 refinement/；晶体和玉佩资产由各自 prefab 声明。
+-- 履历与猎迹见 history/；悬停、公告、槽位图标和逆天特效见 presentation/。
+-- 第三方装备启用条件见 compat/workshop_equipment.lua；升格事件从 history/boss_history.lua 接入。
+-- 客户端精炼面板见 scripts/screens/rf_meteor_refine.lua，专服结果由对应动作的 RPC 返回。
+
+local G = GLOBAL
+local Rules = G.require("randomforge/equipment/quality_rules")
+local Crafting = G.require("randomforge/crafting/crafting")
+local Upgrade = G.require("randomforge/equipment/upgrade_identity")
+local Cosmetics = G.require("randomforge/presentation/cosmetics")
+local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
+local BossHistory = G.require("randomforge/history/boss_history")
+AddPrefabPostInit("world", BossHistory.InstallWorld)
+local BossCatalog = G.require("randomforge/history/boss_catalog")
+local DisplayState = G.require("randomforge/presentation/display_state")
+local Announcements = G.require("randomforge/presentation/announcements")
+local Terminal = G.require("randomforge/crafting/terminal_forge")
+local Reforge = G.require("randomforge/refinement/reforge")
+local WorkshopEquipment = G.require("randomforge/compat/workshop_equipment")
+local Meteor = G.require("randomforge/meteors/registration")
+local MeteorRefine = G.require("randomforge/refinement/meteor_refinement")
+local RegisterRefinementActions = G.require("randomforge/refinement/register_actions")
+
+PrefabFiles = { "rf_item_state", "rf_ultimate_fx", "rf_history_state", "rf_display_state", Reforge.prefab }
+if not G.TheNet:IsDedicated() then
+    Assets = { Asset("ATLAS", "images/rf_slot_dots.xml"), Asset("IMAGE", "images/rf_slot_dots.tex") }
+end
+if
+    G.ACTIONS ~= nil
+    and G.ACTIONS.MINE ~= nil
+    and G.ACTIONS.LOOKAT ~= nil
+    and type(AddClientModRPCHandler) == "function"
+then
+    PrefabFiles[#PrefabFiles + 1] = "rf_meteor"
+    PrefabFiles[#PrefabFiles + 1] = "rf_slot_crystal"
+    for slot = 2, 3 do
+        RegisterInventoryItemAtlas("images/inventoryimages/rf_slot_crystal.xml", "rf_slot_crystal_" .. slot .. ".tex")
+    end
+    Meteor.Install({
+        AddPrefabPostInit = AddPrefabPostInit,
+        RegisterInventoryItemAtlas = RegisterInventoryItemAtlas,
+        AddClientModRPCHandler = AddClientModRPCHandler,
+        GetClientModRPC = GetClientModRPC,
+        SendModRPCToClient = SendModRPCToClient,
+        AddShardModRPCHandler = AddShardModRPCHandler,
+        GetShardModRPC = GetShardModRPC,
+        SendModRPCToShard = SendModRPCToShard,
+    })
+end
+RegisterRefinementActions(G, Reforge, MeteorRefine, {
+    AddAction = AddAction,
+    RegisterInventoryItemAtlas = RegisterInventoryItemAtlas,
+    AddPrefabPostInit = AddPrefabPostInit,
+    AddComponentAction = AddComponentAction,
+    AddStategraphActionHandler = AddStategraphActionHandler,
+    AddModRPCHandler = AddModRPCHandler,
+    AddClientModRPCHandler = AddClientModRPCHandler,
+    SendModRPCToClient = SendModRPCToClient,
+    SendModRPCToServer = SendModRPCToServer,
+    GetClientModRPC = GetClientModRPC,
+    GetModRPC = GetModRPC,
+})
+if type(AddRecipe2) == "function" then
+    Terminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS)
+    AddPrefabPostInit("vault_refiner_pedestal", function(inst)
+        inst:AddTag(Terminal.station_tag)
+    end)
+end
+-- Pass the mod environment functions explicitly; the module cannot rely on
+-- rawget(_G) seeing the modmain environment.
+DisplayState.Init({
+    AddModRPCHandler = AddModRPCHandler,
+    AddClientModRPCHandler = AddClientModRPCHandler,
+})
+local announcements_ok = Announcements.Init({
+    AddClientModRPCHandler = AddClientModRPCHandler,
+    AddShardModRPCHandler = AddShardModRPCHandler,
+    GetClientModRPC = GetClientModRPC,
+    GetShardModRPC = GetShardModRPC,
+    SendModRPCToClient = SendModRPCToClient,
+    SendModRPCToShard = SendModRPCToShard,
+})
+if announcements_ok then
+    Crafting.SetAnnouncementSink(Announcements.Publish)
+end
+AddPrefabPostInit("shadowtentacle", function(inst)
+    if G.TheWorld.ismastersim then
+        CoverageEffect.OnSpawn(inst)
+        BossHistory.OnTentacle(inst)
+    end
+end)
+for prefab in G.pairs(BossCatalog.profiles) do
+    AddPrefabPostInit(prefab, function(inst)
+        if G.TheWorld.ismastersim then
+            BossHistory.Install(inst)
+        end
+    end)
+end
+AddPrefabPostInit("twinmanager", function(inst)
+    if G.TheWorld.ismastersim then
+        BossHistory.InstallManager(inst)
+    end
+end)
+
+local workshop_equipment = G.KnownModIndex and WorkshopEquipment.Register(G.KnownModIndex:GetModsToLoad()) or {}
+WorkshopEquipment.InstallExpansion(workshop_equipment, AddComponentPostInit)
+for prefab in G.pairs(Rules.supported) do
+    AddPrefabPostInit(prefab, function(inst)
+        Cosmetics.InstallItem(inst)
+        if G.TheWorld.ismastersim then
+            inst:AddComponent("rf_identity")
+            inst:AddComponent("rf_history")
+            BossHistory.InstallWeapon(inst)
+            if workshop_equipment[inst.prefab] then
+                WorkshopEquipment.Install(inst)
+            else
+                Reforge.Install(inst)
+            end
+            local repair = inst.components.forgerepairable
+            if repair then
+                local original = repair.onrepaired
+                repair:SetOnRepaired(function(...)
+                    local function refreshed(...)
+                        BossHistory.InstallWeapon(inst)
+                        return ...
+                    end
+                    if original then
+                        return refreshed(original(...))
+                    end
+                    return refreshed()
+                end)
+            end
+            Upgrade.OnSpawn(inst)
+            Upgrade.Install(inst)
+            if not workshop_equipment[inst.prefab] and not Rules.upgrade_only[inst.prefab] then
+                Terminal.Prepare(inst)
+            end
+        end
+    end)
+end
+
+AddPlayerPostInit(function(player)
+    if not G.TheWorld.ismastersim then
+        return
+    end
+    Cosmetics.InstallPlayer(player)
+    MeteorRefine.InstallPlayer(player)
+    if player.components.health ~= nil and player.components.inventory ~= nil then
+        player:AddComponent("rf_vitality")
+    end
+    player:ListenForEvent("builditem", function(_, data)
+        local item = data and data.item
+        if item == nil then
+            return
+        end
+        Crafting.Assign(player, item, data.recipe)
+    end)
+end)
+
+AddComponentPostInit("healer", MeteorRefine.InstallHealer)
+
+-- Preserve the native DoBuild chain when wrapping third-party builders.
+AddComponentPostInit("builder", function(component)
+    if G.TheWorld ~= nil and G.TheWorld.ismastersim then
+        Crafting.InstallBuilder(component, G.require("components/builder").DoBuild)
+        Terminal.Install(component, Crafting.CompleteTerminal)
+    end
+end)
+
+if not G.TheNet:IsDedicated() then
+    DisplayState.Reset()
+    if type(AddGamePostInit) == "function" then
+        AddGamePostInit(function()
+            DisplayState.Reset()
+        end)
+    end
+    local NativeHover = G.require("randomforge/presentation/native_hover")
+    AddClassPostConstruct("components/builder_replica", Terminal.InstallReplica)
+    AddClassPostConstruct("widgets/redux/craftingmenu_ingredients", Terminal.InstallIngredientWidget)
+    AddClassPostConstruct("widgets/itemtile", G.require("randomforge/presentation/item_tile"))
+    AddClassPostConstruct("widgets/itemtile", function(tile)
+        NativeHover.InstallTile(tile)
+    end)
+    AddClassPostConstruct("widgets/hoverer", function(hoverer)
+        NativeHover.InstallHoverer(hoverer)
+    end)
+end

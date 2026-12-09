@@ -1,0 +1,357 @@
+local Rules = require("randomforge/equipment/quality_rules")
+local RefineRules = require("randomforge/refinement/slot_rules")
+local PlanarEffect = require("randomforge/equipment/planar_effect")
+local EquipmentEffects = require("randomforge/refinement/ore_effects")
+local BossHistory = require("randomforge/history/boss_history")
+
+local M = {}
+local SPLASH_EXCLUDE = { "INLIMBO", "player", "structure", "wall", "notarget" }
+local SPLASH_REQUIRE = { "_combat", "_health" }
+
+local function Record(item)
+    local identity = item ~= nil and item.components.rf_identity or nil
+    return identity ~= nil and not identity:IsQuarantined() and identity.record or nil
+end
+
+local function Owned(item, inventory)
+    local component = item ~= nil and item:IsValid() and item.components.inventoryitem or nil
+    if component == nil then
+        return false
+    end
+    if component.owner == inventory.inst then
+        return true
+    end
+    local overflow = inventory:GetOverflowContainer()
+    return overflow ~= nil and not overflow.readonlycontainer and component.owner == overflow.inst
+end
+
+local function IsMelee(item)
+    local weapon = item.components.weapon
+    local projectile = item.components.complexprojectile
+    return weapon ~= nil and not IsRangedWeapon(item) and (projectile == nil or projectile.ismeleeweapon)
+end
+
+function M.CanOpen(player, station)
+    local prototyper = station ~= nil and station.components.prototyper or nil
+    return player ~= nil
+        and player:IsValid()
+        and player:HasTag("player")
+        and not player:HasTag("playerghost")
+        and station ~= nil
+        and station.prefab == "researchlab3"
+        and station:IsValid()
+        and not station:IsInLimbo()
+        and prototyper ~= nil
+        and prototyper:CanUsePrototyper(player)
+        and player:IsNear(station, TUNING.RESEARCH_MACHINE_DIST)
+end
+
+function M.Hammer(player, station, item, ore, expected, slot)
+    if not TheWorld.ismastersim or not M.CanOpen(player, station) or player._rf_meteor_refining then
+        return false
+    end
+    local inventory = player.components.inventory
+    if inventory == nil or not Owned(item, inventory) or not Owned(ore, inventory) or item:HasTag("broken") then
+        return false
+    end
+    local record, code = Record(item), RefineRules.ForOre(ore.prefab)
+    if record == nil or not Rules.ValidateRecord(record, item.prefab) then
+        return false
+    end
+    local count = record.meteor_slots or 1
+    local unlock = RefineRules.CrystalSlot(ore.prefab)
+    slot = slot or 1
+    local field = RefineRules.slot_fields[slot]
+    local profile = RefineRules.Get(code)
+    if unlock ~= nil then
+        if unlock ~= count + 1 or expected ~= count then
+            return false
+        end
+        field, code = "meteor_slots", unlock
+    else
+        if
+            profile == nil
+            or field == nil
+            or slot > count
+            or (record[field] or 0) ~= expected
+            or not RefineRules.CanRefine(Rules.Adapter(item.prefab), expected, code)
+        then
+            return false
+        end
+        local present = RefineRules.Find(record, profile.family)
+        if present ~= nil and present ~= expected then
+            return false
+        end
+        if
+            (profile.planar == "planardamage" and item.components.weapon == nil)
+            or ((profile.insulation ~= nil or profile.planar == "planardefense") and item.components.armor == nil)
+            or (profile.effect ~= nil and profile.effect.armor_only and item.components.armor == nil)
+            or (profile.effect ~= nil and profile.effect.waterproof and not EquipmentEffects.HasWaterproofness(item))
+            or (profile.ratio ~= nil or profile.damage_bonus ~= nil) and not IsMelee(item)
+        then
+            return false
+        end
+    end
+
+    player._rf_meteor_refining = true
+    local unit = inventory:RemoveItem(ore, false)
+    if
+        unit == nil
+        or not unit:IsValid()
+        or unit.components.inventoryitem:IsHeld()
+        or Record(item) ~= record
+        or not Owned(item, inventory)
+        or not M.CanOpen(player, station)
+    then
+        player._rf_meteor_refining = nil
+        if unit ~= nil and unit:IsValid() and not unit.components.inventoryitem:IsHeld() then
+            inventory:GiveItem(unit)
+        end
+        return false
+    end
+    local previous = record[field]
+    record[field] = code
+    local identity = item.components.rf_identity
+    local planar_factor = Rules.PlanarMultiplier(record.quality, record.strength)
+    local function apply_and_publish()
+        assert(PlanarEffect.Apply(identity, planar_factor), "planar refinement component unavailable")
+        identity:Publish()
+    end
+    local published, reason = pcall(apply_and_publish)
+    if published then
+        unit:Remove()
+    else
+        record[field] = previous
+        pcall(apply_and_publish)
+        inventory:GiveItem(unit)
+        print("[RandomForge] meteor refinement: " .. tostring(reason))
+    end
+    player._rf_meteor_refining = nil
+    return published
+end
+
+function M.CraftCrystal(player, station, slot)
+    local recipe = RefineRules.recipes[slot]
+    if recipe == nil or not M.CanOpen(player, station) or player._rf_meteor_refining then
+        return false
+    end
+    local inventory = player.components.inventory
+    if inventory == nil then
+        return false
+    end
+    local needed = { recipe[1], recipe[2] }
+    local plan = {}
+    local function collect(items)
+        for _, item in pairs(items) do
+            local profile = RefineRules.Get(RefineRules.ForOre(item.prefab))
+            local tier = profile ~= nil and profile.quality or nil
+            if tier ~= nil and needed[tier] ~= nil and needed[tier] > 0 and not item:HasTag("nocrafting") then
+                local stack = item.components.stackable
+                local count = math.min(needed[tier], stack ~= nil and stack:StackSize() or 1)
+                plan[#plan + 1] = { item, count }
+                needed[tier] = needed[tier] - count
+            end
+        end
+    end
+    collect(inventory.itemslots)
+    local overflow = inventory:GetOverflowContainer()
+    if overflow ~= nil and not overflow.excludefromcrafting and not overflow.readonlycontainer then
+        collect(overflow.slots)
+    end
+    if needed[1] > 0 or needed[2] > 0 then
+        return false
+    end
+    player._rf_meteor_refining = true
+    local reserved, product = {}
+    local ok, success = pcall(function()
+        product = SpawnPrefab(recipe[3])
+        if product == nil then
+            return false
+        end
+        for _, row in ipairs(plan) do
+            local ore = row[1]
+            for _ = 1, row[2] do
+                if
+                    not ore:IsValid()
+                    or ore.components.inventoryitem:GetGrandOwner() ~= player
+                    or not M.CanOpen(player, station)
+                then
+                    return false
+                end
+                local unit = inventory:RemoveItem(ore, false)
+                if unit == nil or not unit:IsValid() or unit.components.inventoryitem:IsHeld() then
+                    return false
+                end
+                reserved[#reserved + 1] = unit
+            end
+        end
+        return M.CanOpen(player, station)
+    end)
+    if ok and success then
+        local delivered, reason = pcall(inventory.GiveItem, inventory, product, nil, player:GetPosition())
+        if not delivered then
+            print("[RandomForge] crystal delivery: " .. tostring(reason))
+        end
+        if product:IsValid() and not product.components.inventoryitem:IsHeld() then
+            product.Transform:SetPosition(player.Transform:GetWorldPosition())
+        end
+        for _, item in ipairs(reserved) do
+            item:Remove()
+        end
+    else
+        if product ~= nil then
+            product:Remove()
+        end
+        for _, item in ipairs(reserved) do
+            inventory:GiveItem(item, nil, player:GetPosition())
+        end
+    end
+    player._rf_meteor_refining = nil
+    return ok and success
+end
+
+local function Splash(player, center, x, y, z, damage, profile)
+    local combat = player.components.combat
+    local nearby = TheSim:FindEntities(x, y, z, RefineRules.Radius, SPLASH_REQUIRE, SPLASH_EXCLUDE)
+    local targets = {}
+    for _, target in ipairs(nearby) do
+        local other = target.components.combat
+        if
+            target ~= center
+            and target ~= player
+            and other ~= nil
+            and (target:HasTag("hostile") or other.target == player)
+            and combat:CanTarget(target)
+            and not combat:IsAlly(target)
+        then
+            targets[#targets + 1] = target
+        end
+    end
+    table.sort(targets, function(a, b)
+        local da = a:GetDistanceSqToPoint(x, y, z)
+        local db = b:GetDistanceSqToPoint(x, y, z)
+        return da == db and a.GUID < b.GUID or da < db
+    end)
+    local count = 0
+    for _, target in ipairs(targets) do
+        if
+            target:IsValid()
+            and target.components.combat ~= nil
+            and combat:CanTarget(target)
+            and not combat:IsAlly(target)
+        then
+            local spark = SpawnPrefab("firesplash_fx")
+            if spark ~= nil then
+                spark.Transform:SetPosition(target.Transform:GetWorldPosition())
+            end
+            target.components.combat:GetAttacked(player, damage * profile.ratio, nil, nil)
+            count = count + 1
+            if count == profile.targets then
+                break
+            end
+        end
+    end
+end
+
+local function InstallWeaponProc(player)
+    local combat = player.components.combat
+    if combat == nil then
+        return
+    end
+    local original = combat.DoAttack
+    local combo
+    combat.DoAttack = function(self, target, weapon, projectile, ...)
+        target = target or self.target
+        weapon = weapon or self:GetWeapon()
+        local record = Record(weapon)
+        local _, profile = RefineRules.Find(record, "dragonfly")
+        if
+            projectile ~= nil
+            or profile == nil
+            or profile.ratio == nil
+            or target == nil
+            or not target:IsValid()
+            or player.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS) ~= weapon
+            or not IsMelee(weapon)
+        then
+            combo = nil
+            return original(self, target, weapon, projectile, ...)
+        end
+
+        local damage, x, y, z, triggered
+        local function Capture(_, data)
+            if
+                damage == nil
+                and data.attacker == player
+                and data.weapon == weapon
+                and data.from_doattack
+                and data.redirected == nil
+                and (data.damageresolved or 0) > 0
+                and (data.original_damage or 0) > 0
+            then
+                damage = data.original_damage
+                x, y, z = target.Transform:GetWorldPosition()
+                -- Record the hit before native durability loss can unequip the weapon.
+                local now = GetTime()
+                if
+                    combo == nil
+                    or combo.weapon ~= weapon
+                    or combo.target ~= target
+                    or now - combo.start > RefineRules.Window
+                then
+                    combo = { weapon = weapon, target = target, start = now, hits = 0 }
+                end
+                combo.hits = combo.hits + 1
+                if combo.hits == RefineRules.Hits then
+                    combo = nil
+                    triggered = true
+                end
+            end
+        end
+        player:ListenForEvent("attacked", Capture, target)
+        local ok, result = pcall(original, self, target, weapon, projectile, ...)
+        player:RemoveEventCallback("attacked", Capture, target)
+        if not ok then
+            error(result, 0)
+        end
+        if triggered then
+            BossHistory.WithSource(weapon, Splash, player, target, x, y, z, damage, profile)
+        end
+        return result
+    end
+    player:ListenForEvent("unequip", function(_, data)
+        if combo ~= nil and data.item == combo.weapon then
+            combo = nil
+        end
+    end)
+end
+
+function M.InstallPlayer(player)
+    if player.components.inventory == nil then
+        return
+    end
+    EquipmentEffects.InstallPlayer(player)
+    InstallWeaponProc(player)
+    local temperature = player.components.temperature
+    if temperature ~= nil then
+        local get_insulation = temperature.GetInsulation
+        temperature.GetInsulation = function(self, ...)
+            local winter, summer = get_insulation(self, ...)
+            local profile = EquipmentEffects.Best(player, "oasis")
+            return winter, summer + (profile ~= nil and profile.insulation or 0)
+        end
+    end
+    local health = player.components.health
+    if health ~= nil then
+        local get_scale = health.GetFireDamageScale
+        health.GetFireDamageScale = function(self, ...)
+            local scale = get_scale(self, ...)
+            local profile = EquipmentEffects.Best(player, "oasis")
+            return scale * (profile ~= nil and profile.fire_scale or 1)
+        end
+    end
+end
+
+M.InstallHealer = EquipmentEffects.InstallHealer
+
+return M
