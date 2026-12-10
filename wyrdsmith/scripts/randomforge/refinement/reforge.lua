@@ -2,22 +2,23 @@ local Rules = require("randomforge/equipment/quality_rules")
 local History = require("randomforge/history/history_data")
 local BossHistory = require("randomforge/history/boss_history")
 local Durability = require("randomforge/equipment/durability")
+local Language = require("randomforge/language")
 
 local M = {
     prefab = "rf_forge_remnant",
     version = "equipment-reforge-1.1",
     cost = {
-        { "livinglog", 4, "活木头" },
-        { "purplegem", 2, "紫宝石" },
-        { "gears", 2, "齿轮" },
-        { "opalpreciousgem", 1, "彩虹宝石" },
+        { "livinglog", 4, "活木头", "Living Log" },
+        { "purplegem", 2, "紫宝石", "Purple Gem" },
+        { "gears", 2, "齿轮", "Gears" },
+        { "opalpreciousgem", 1, "彩虹宝石", "Iridescent Gem" },
     },
 }
 
 function M.CostText()
     local parts = {}
     for index, row in ipairs(M.cost) do
-        parts[index] = row[3] .. "×" .. row[2]
+        parts[index] = Language.Text(row[3], row[4]) .. "×" .. row[2]
     end
     return table.concat(parts, " / ", 1, 2) .. "\n" .. table.concat(parts, " / ", 3)
 end

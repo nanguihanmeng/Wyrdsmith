@@ -1,4 +1,5 @@
 -- Survival bosses, explicit native 756039 endpoints; epic alone is not enough.
+local Language = require("randomforge/language")
 local M = { profiles = {}, names = {} }
 local singles = {
     "deerclops",
@@ -70,6 +71,13 @@ function M.Final(inst, p)
     return p.nextphase == nil and (not p.klaus or inst:IsUnchained())
 end
 function M.Name(id)
+    if Language.IsEnglish() then
+        if id == "twinsofterror" then
+            return "Twins of Terror"
+        elseif id == "shadowchess" then
+            return "Shadow Pieces"
+        end
+    end
     local key = M.names[id]
     local names = STRINGS and STRINGS.NAMES
     return names and key and names[string.upper(key)] or key or id

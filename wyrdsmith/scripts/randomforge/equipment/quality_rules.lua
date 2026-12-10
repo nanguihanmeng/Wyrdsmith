@@ -1,5 +1,6 @@
 -- Frozen D27-D29 tables. Runtime values use these explicit decimals, never a fit.
 local M = {}
+local Language = require("randomforge/language")
 local ArmorRules = require("randomforge/equipment/armor_rules")
 local Durability = require("randomforge/equipment/durability")
 local VitalityRules = require("randomforge/equipment/vitality_rules")
@@ -24,6 +25,11 @@ M.qualities = {
     { name = "传说", weight = 18, multiplier = 2.1914, color = { 1, 0.55, 0.12, 1 } },
     { name = "逆天", weight = 2, multiplier = 3, color = { 1, 0.16, 0.16, 1 } },
 }
+local english_qualities = { "Crude", "Common", "Fine", "Superior", "Rare", "Epic", "Legendary", "Transcendent" }
+
+function M.QualityName(quality)
+    return Language.Text(M.qualities[quality].name, english_qualities[quality])
+end
 M.quality_weights = { 150, 166, 300, 144, 120, 100, 18, 2 }
 M.strength_weights = { 500, 560, 725, 950, 1175, 1340, 1400, 1268, 950, 632, 500 }
 M.adapters = {
