@@ -104,6 +104,16 @@ local function ShowItem(image, item)
     image:Show()
 end
 
+local function can_choose(item, mode)
+    if item == nil or not item:IsValid() then
+        return false
+    end
+    if mode == "ore" then
+        return Refine.ForOre(item.prefab) ~= nil or Refine.CrystalSlot(item.prefab) ~= nil
+    end
+    return Rules.Adapter(item.prefab) ~= nil and not item:HasTag("broken") and State.Read(item) ~= nil
+end
+
 function ScreenClass:Choose(mode)
     if self.pending then
         return
@@ -114,14 +124,7 @@ end
 
 function ScreenClass:SelectedCode()
     local equipment, ore = self.selected_equipment, self.selected_ore
-    if
-        equipment == nil
-        or ore == nil
-        or not equipment:IsValid()
-        or not ore:IsValid()
-        or equipment:HasTag("broken")
-        or State.Read(equipment) == nil
-    then
+    if not can_choose(equipment, "equipment") or ore == nil or not ore:IsValid() then
         return
     end
     local code = Refine.ForOre(ore.prefab)
@@ -156,7 +159,7 @@ function ScreenClass:SelectedCode()
 end
 
 function ScreenClass:ChooseItem(item)
-    if self.pending then
+    if self.pending or not can_choose(item, self.mode) then
         return
     end
     self.finished, self.feedback = nil, nil
@@ -271,15 +274,7 @@ function ScreenClass:Refresh()
     local choices, seen = {}, {}
     local function collect(items)
         for _, item in pairs(items) do
-            if
-                item:IsValid()
-                and not seen[item]
-                and (
-                    self.mode == "ore"
-                        and (Refine.ForOre(item.prefab) ~= nil or Refine.CrystalSlot(item.prefab) ~= nil)
-                    or self.mode == "equipment" and State.Read(item) ~= nil
-                )
-            then
+            if not seen[item] and can_choose(item, self.mode) then
                 choices[#choices + 1], seen[item] = item, true
             end
         end
