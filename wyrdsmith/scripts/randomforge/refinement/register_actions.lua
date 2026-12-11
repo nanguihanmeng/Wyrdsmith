@@ -1,4 +1,5 @@
 -- Register the alchemy-engine reforge and shadow-manipulator refinement actions.
+local Language = require("randomforge/language")
 return function(G, Reforge, MeteorRefine, api)
     local AddAction = api.AddAction
     local RegisterInventoryItemAtlas = api.RegisterInventoryItemAtlas
@@ -12,7 +13,7 @@ return function(G, Reforge, MeteorRefine, api)
     local GetClientModRPC = api.GetClientModRPC
     local GetModRPC = api.GetModRPC
     if type(AddAction) == "function" then
-        G.STRINGS.NAMES.RF_FORGE_REMNANT = "余铸玉佩"
+        G.STRINGS.NAMES.RF_FORGE_REMNANT = Language.Text("余铸玉佩", "Jade Forge Remnant")
         for tier = 1, 3 do
             RegisterInventoryItemAtlas(
                 "images/inventoryimages/rf_forge_remnant.xml",
@@ -27,7 +28,7 @@ return function(G, Reforge, MeteorRefine, api)
         AddPrefabPostInit("researchlab2", function(inst)
             inst:AddTag(Reforge.station_tag)
         end)
-        local reforge_action = AddAction("RF_REFORGE", "复铸", Reforge.Restore)
+        local reforge_action = AddAction("RF_REFORGE", Language.Text("复铸", "Reforge"), Reforge.Restore)
         reforge_action.distance = G.TUNING.RESEARCH_MACHINE_DIST
         local function is_remnant(inst)
             return inst._rf_remnant_source ~= nil and inst._rf_remnant_source:value() ~= ""

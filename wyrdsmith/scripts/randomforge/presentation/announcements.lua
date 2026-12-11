@@ -1,6 +1,7 @@
 -- wyrdsmith_announcements transport/display v1 (isolated stage module).
 -- Source shard relays once to peers; receivers deliver locally. Handles are userdata.
 local M = {}
+local Language = require("randomforge/language")
 local G, NS = rawget(_G, "GLOBAL") or _G, "wyrdsmith_announcements"
 local PROTOCOL, QUALITY, MAX_PAYLOAD, MAX_ID = 1, 8, 1024, 160
 local TTL, CACHE_MAX, QMAX, QBYTES = 120, 512, 128, 65536
@@ -162,7 +163,7 @@ local function display_name(name)
     local s = gsub_all(name, SEPARATOR, " ")
     s = s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
     if s == "" then
-        return "未记录"
+        return Language.Text("未记录", "Not recorded")
     end
     return s
 end
@@ -176,9 +177,26 @@ local function item_name(prefab)
     return prefab
 end
 local SEASON_LABELS = { spring = "春", summer = "夏", autumn = "秋", winter = "冬" }
+local ENGLISH_SEASONS = { spring = "Spring", summer = "Summer", autumn = "Autumn", winter = "Winter" }
 
 function M.Format(rec)
-    local name = rec.forger and display_name(rec.forger) or "未记录"
+    local name = rec.forger and display_name(rec.forger) or Language.Text("未记录", "Not recorded")
+    if Language.IsEnglish() then
+        deps()
+        local day = rec.day and string.format("Day %d", rec.day) or "Day not recorded"
+        local season = ENGLISH_SEASONS[rec.season]
+        if season ~= nil and rec.day ~= nil then
+            day = season .. " · " .. day
+        end
+        return string.format(
+            "%s · %s forged %s %s (Strength %d)",
+            day,
+            name,
+            Rules.QualityName(QUALITY),
+            item_name(rec.prefab),
+            rec.strength
+        )
+    end
     local season = SEASON_LABELS[rec.season]
     local day = rec.day and string.format("%d天", rec.day) or "未记录"
     if season ~= nil and rec.day ~= nil then

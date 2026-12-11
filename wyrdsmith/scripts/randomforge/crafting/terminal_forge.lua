@@ -1,5 +1,6 @@
 local M = {}
 local Rules = require("randomforge/equipment/quality_rules")
+local Language = require("randomforge/language")
 local prefix = "rf_ultimate_"
 M.station_tag = "rf_sanctum_station"
 local cost_order = {
@@ -73,8 +74,11 @@ function M.Register(add_recipe, ingredient, tech, strings)
             ingredients[#ingredients + 1] = ingredient(row[1], row[2])
         end
         local name = strings.NAMES[string.upper(original.nameoverride or prefab)] or prefab
-        strings.NAMES[string.upper(alias)] = "终局铸造·" .. name
-        strings.RECIPE_DESC[string.upper(alias)] = "在圣殿锻台铸造一件逆天·强度 10 装备。"
+        strings.NAMES[string.upper(alias)] = Language.Text("终局铸造·", "Ultimate Forge: ") .. name
+        strings.RECIPE_DESC[string.upper(alias)] = Language.Text(
+            "在圣殿锻台铸造一件逆天·强度 10 装备。",
+            "Forge Transcendent gear with Strength 10 at a Sanctum Refinery."
+        )
         entries[alias] = add_recipe(alias, ingredients, tech, {
             product = prefab,
             nounlock = true,
