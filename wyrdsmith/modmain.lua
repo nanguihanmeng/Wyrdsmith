@@ -9,6 +9,8 @@
 -- 客户端精炼面板见 scripts/screens/rf_meteor_refine.lua，专服结果由对应动作的 RPC 返回。
 
 local G = GLOBAL
+local Language = G.require("randomforge/language")
+Language.Configure(type(GetModConfigData) == "function" and GetModConfigData("language"))
 local Rules = G.require("randomforge/equipment/quality_rules")
 local Crafting = G.require("randomforge/crafting/crafting")
 local Upgrade = G.require("randomforge/equipment/upgrade_identity")

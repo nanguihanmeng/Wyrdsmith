@@ -9,6 +9,8 @@ local Rules = require("randomforge/equipment/quality_rules")
 local Special = require("randomforge/equipment/coverage_special_rules")
 local Extended = require("randomforge/equipment/coverage_extended_rules")
 local Catalog = require("randomforge/history/boss_catalog")
+local Language = require("randomforge/language")
+local text_for = Language.Text
 
 local M = {}
 
@@ -25,6 +27,20 @@ M.TITLES = {
     history_unavailable = "履历 暂不可用",
     not_recorded = "未记录",
     none = "暂无",
+}
+
+local english_titles = {
+    power = "Damage",
+    power_multiplier = "Damage Multiplier",
+    mitigation = "Damage Reduction",
+    protection = "Armor Multiplier",
+    planar = "Planar Defense",
+    forger = "Forged by",
+    forged_day = "Forged on",
+    kills = "Boss Kills",
+    history_unavailable = "History unavailable",
+    not_recorded = "Not recorded",
+    none = "None yet",
 }
 
 local function finite(v)
@@ -136,7 +152,7 @@ local function valid_quality(q, s)
 end
 
 local function quality_line(q, s)
-    return Rules.qualities[q].name .. " · 强度 " .. tostring(s) .. "/10"
+    return string.format(text_for("%s · 强度 %d/10", "%s · Strength %d/10"), Rules.QualityName(q), s)
 end
 
 local function boss_name(id)
@@ -157,7 +173,7 @@ local function boss_entries(history)
         if type(id) == "string" and finite(count) and count >= 1 then
             entries[#entries + 1] = {
                 id = id,
-                name = boss_name(id) or "未知首领",
+                name = boss_name(id) or text_for("未知首领", "Unknown Boss"),
                 count = count,
             }
         end
@@ -172,15 +188,16 @@ local function boss_entries(history)
 end
 
 local function boss_lines(history)
+    local titles = text_for(M.TITLES, english_titles)
     local entries = boss_entries(history)
     local complete = history and history.complete == true
     if #entries == 0 then
         if complete then
-            return { M.TITLES.kills .. " " .. M.TITLES.none }
+            return { titles.kills .. " " .. titles.none }
         end
-        return { M.TITLES.kills .. " " .. M.TITLES.not_recorded }
+        return { titles.kills .. " " .. titles.not_recorded }
     end
-    local prefix = complete and (M.TITLES.kills .. " ") or (M.TITLES.kills .. "（仅已记录） ")
+    local prefix = titles.kills .. (complete and " " or text_for("（仅已记录） ", " (recorded only) "))
     local lines = {}
     for index = 1, #entries, 3 do
         local row = {}
@@ -188,7 +205,7 @@ local function boss_lines(history)
             local entry = entries[j]
             row[#row + 1] = entry.name .. " ×" .. trim_number(entry.count, 0)
         end
-        lines[#lines + 1] = (index == 1 and prefix or "  ") .. table.concat(row, "、")
+        lines[#lines + 1] = (index == 1 and prefix or "  ") .. table.concat(row, text_for("、", ", "))
     end
     return lines
 end
@@ -197,6 +214,7 @@ end
 -- "known", "unknown" or "unavailable".  Unknown/partial records never claim
 -- "暂无": a partial record states "仅已记录" and an unavailable one says so.
 function M.HistoryLines(prefab, q, s, code, history, status)
+    local titles = text_for(M.TITLES, english_titles)
     local lines = {}
     local feature = M.Feature(q, prefab, code)
     if feature ~= nil then
@@ -207,31 +225,32 @@ function M.HistoryLines(prefab, q, s, code, history, status)
     local is_weapon = adapter == "weapon" or adapter == "hybrid"
 
     if status == "unavailable" then
-        lines[#lines + 1] = M.TITLES.history_unavailable
+        lines[#lines + 1] = titles.history_unavailable
         return lines
     end
 
     if status ~= "known" or type(history) ~= "table" then
-        lines[#lines + 1] = M.TITLES.forger .. " " .. M.TITLES.not_recorded
-        lines[#lines + 1] = M.TITLES.forged_day .. " " .. M.TITLES.not_recorded
+        lines[#lines + 1] = titles.forger .. " " .. titles.not_recorded
+        lines[#lines + 1] = titles.forged_day .. " " .. titles.not_recorded
         if is_weapon then
-            lines[#lines + 1] = M.TITLES.kills .. " " .. M.TITLES.not_recorded
+            lines[#lines + 1] = titles.kills .. " " .. titles.not_recorded
         end
         return lines
     end
 
     local forger = history.forger
     if type(forger) == "string" and forger ~= "" then
-        lines[#lines + 1] = M.TITLES.forger .. " " .. forger
+        lines[#lines + 1] = titles.forger .. " " .. forger
     else
-        lines[#lines + 1] = M.TITLES.forger .. " " .. M.TITLES.not_recorded
+        lines[#lines + 1] = titles.forger .. " " .. titles.not_recorded
     end
 
     local day = history.day
     if finite(day) and day >= 1 and day == math.floor(day) then
-        lines[#lines + 1] = M.TITLES.forged_day .. " 原世界第" .. trim_number(day, 0) .. "天"
+        lines[#lines + 1] = titles.forged_day
+            .. string.format(text_for(" 原世界第%d天", " Day %d of the original world"), day)
     else
-        lines[#lines + 1] = M.TITLES.forged_day .. " " .. M.TITLES.not_recorded
+        lines[#lines + 1] = titles.forged_day .. " " .. titles.not_recorded
     end
 
     if is_weapon then
@@ -261,16 +280,20 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
         local name = STRINGS.NAMES[string.upper(prefab)] or prefab
         local lines = {
             quality_line(q, s),
-            "原装备 " .. name,
-            "炼金引擎旁右键物品栏玉佩",
-            "或拿起玉佩左键点击引擎",
+            text_for("原装备 ", "Original Gear ") .. name,
+            text_for("炼金引擎旁右键物品栏玉佩", "Right-click the remnant near an Alchemy Engine"),
+            text_for("或拿起玉佩左键点击引擎", "Or hold it and left-click the Engine"),
             require("randomforge/refinement/reforge").CostText(),
         }
         if expanded then
             local maximum = require("randomforge/equipment/durability").max_reforges
-            lines[#lines + 1] = string.format("复铸成长 %d/%d", reforges or 0, maximum)
-            lines[#lines + 1] = "借彩虹宝石引来月光。"
-            lines[#lines + 1] = "可拆解唤月者魔杖取得彩虹宝石。"
+            lines[#lines + 1] = string.format(text_for("复铸成长 %d/%d", "Reforges %d/%d"), reforges or 0, maximum)
+            lines[#lines + 1] =
+                text_for("借彩虹宝石引来月光。", "An Iridescent Gem draws down the moonlight.")
+            lines[#lines + 1] = text_for(
+                "可拆解唤月者魔杖取得彩虹宝石。",
+                "Deconstruct a Moon Caller's Staff to recover an Iridescent Gem."
+            )
             for _, line in ipairs(M.HistoryLines(prefab, q, s, nil, history, status)) do
                 lines[#lines + 1] = line
             end
@@ -283,6 +306,7 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
     end
 
     local lines = { quality_line(q, s) }
+    local titles = text_for(M.TITLES, english_titles)
     local flags = type(values) == "table" and type(values.flags) == "number" and values.flags or 0
     local multiplier = M.FormatMultiplier(Rules.Multiplier(q, s))
 
@@ -293,11 +317,11 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
         if has_flag(flags, 1) and finite(values.damage) and values.damage >= 0 then
             local damage = M.FormatDamage(values.damage)
             if damage ~= nil then
-                lines[#lines + 1] = M.TITLES.power .. " " .. damage
+                lines[#lines + 1] = titles.power .. " " .. damage
             end
         end
         if multiplier ~= nil then
-            lines[#lines + 1] = M.TITLES.power_multiplier .. " " .. multiplier
+            lines[#lines + 1] = titles.power_multiplier .. " " .. multiplier
         end
     end
 
@@ -305,26 +329,26 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
         if has_flag(flags, 2) then
             local mitigation = M.FormatPercent(values and values.absorption)
             if mitigation ~= nil then
-                lines[#lines + 1] = M.TITLES.mitigation .. " " .. mitigation
+                lines[#lines + 1] = titles.mitigation .. " " .. mitigation
             end
         end
         if multiplier ~= nil then
-            lines[#lines + 1] = M.TITLES.protection .. " " .. multiplier
+            lines[#lines + 1] = titles.protection .. " " .. multiplier
         end
     end
 
     if has_flag(flags, 4) and finite(values.planar) and values.planar > 0 then
         local planar = trim_number(values.planar, 1)
         if planar ~= nil then
-            lines[#lines + 1] = M.TITLES.planar .. " " .. planar
+            lines[#lines + 1] = titles.planar .. " " .. planar
         end
     end
 
     if expanded then
         if reforges ~= nil then
             local maximum = require("randomforge/equipment/durability").max_reforges
-            lines[#lines + 1] = string.format("复铸成长 %d/%d", reforges, maximum)
-                .. (reforges == maximum and " · 脱战恢复耐久" or "")
+            lines[#lines + 1] = string.format(text_for("复铸成长 %d/%d", "Reforges %d/%d"), reforges, maximum)
+                .. (reforges == maximum and text_for(" · 脱战恢复耐久", " · Repairs outside combat") or "")
         end
         for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status)) do
             lines[#lines + 1] = line

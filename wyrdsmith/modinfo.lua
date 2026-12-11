@@ -16,4 +16,15 @@ reign_of_giants_compatible = false
 all_clients_require_mod = true
 client_only_mod = false
 server_only_mod = false
-configuration_options = {}
+configuration_options = {
+    {
+        name = "language",
+        label = "Language / 语言",
+        hover = "Language for equipment quality, strength, and other core text. / 切换品质、强度等基础文案。",
+        options = {
+            { description = "简体中文", data = "zh" },
+            { description = "English", data = "en" },
+        },
+        default = "zh",
+    },
+}
