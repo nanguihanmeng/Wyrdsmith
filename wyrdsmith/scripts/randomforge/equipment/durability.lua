@@ -1,3 +1,5 @@
+local WreathRules = require("randomforge/equipment/wreath_rules")
+
 local M = {
     version = "strength-durability-1.1",
     reforge_version = "reforge-durability-1.0",
@@ -60,7 +62,15 @@ local function capture(identity)
         if type(maximum) ~= "number" or maximum <= 0 or maximum >= math.huge then
             return nil
         end
-        state = { component = c, kind = kind, base = maximum }
+        local perish = identity.inst.prefab == WreathRules.prefab and identity.inst.components.perishable or nil
+        state = {
+            component = c,
+            kind = kind,
+            base = maximum,
+            perish = perish,
+            base_perish_time = perish and perish.perishtime,
+            wear_event = perish and "perishchange" or "percentusedchange",
+        }
         identity._durability = state
     end
     if state.component ~= c then
@@ -74,6 +84,9 @@ end
 local function setmaximum(state, maximum)
     if state.kind == "armor" then
         state.component.maxcondition = maximum
+        if state.perish ~= nil then
+            state.perish:SetNewMaxPerishTime(state.base_perish_time * maximum / state.base)
+        end
     else
         state.component:SetMaxUses(maximum)
     end
@@ -141,23 +154,23 @@ local function update_recovery(identity, state)
                     stop_recovery(state)
                 end
             end
-            inst:ListenForEvent("percentusedchange", state.on_wear)
+            inst:ListenForEvent(state.wear_event, state.on_wear)
         end
         state.on_wear()
     elseif state.on_wear ~= nil then
-        inst:RemoveEventCallback("percentusedchange", state.on_wear)
+        inst:RemoveEventCallback(state.wear_event, state.on_wear)
         state.on_wear = nil
         stop_recovery(state)
     end
 end
-function M.Apply(identity)
+function M.Apply(identity, wreath_capacity)
     local state = capture(identity)
     if state == nil then
         return not M.TracksProgress(identity.record)
     end
     local c = state.component
     state.active = M.TracksProgress(identity.record)
-    if state.active and state.savewrapper == nil and type(c.OnSave) == "function" then
+    if state.active and state.perish == nil and state.savewrapper == nil and type(c.OnSave) == "function" then
         state.original_save = c.OnSave
         state.savewrapper = function(component, ...)
             local data, refs = state.original_save(component, ...)
@@ -178,6 +191,7 @@ function M.Apply(identity)
         c.OnSave = state.savewrapper
     end
     local strength = M.Enabled(identity.record) and M.Multiplier(identity.record.strength) or 1
+    strength = wreath_capacity or strength
     local maximum = state.base * (strength + 0.5 * M.ReforgeCount(identity.record))
     local currentmax = state.kind == "armor" and c.maxcondition or c.total
     if currentmax ~= maximum then
@@ -198,7 +212,7 @@ function M.Remove(identity)
     end
     state.active = false
     if state.on_wear ~= nil then
-        identity.inst:RemoveEventCallback("percentusedchange", state.on_wear)
+        identity.inst:RemoveEventCallback(state.wear_event, state.on_wear)
         state.on_wear = nil
         stop_recovery(state)
     end

@@ -18,6 +18,7 @@ return {
     cookiecutterhat = { adapter = "fixed_armor", durability = true },
     dreadstonehat = { adapter = "fixed_armor", durability = true, planar = true, overflow = 0.9 },
     footballhat = { adapter = "fixed_armor", durability = true },
+    ghostflowerhat = { adapter = "fixed_armor", durability = true },
     glasscutter = { adapter = "weapon", durability = true },
     hambat = { adapter = "weapon", durability = false },
     lunarplanthat = { adapter = "fixed_armor", durability = true, planar = true },

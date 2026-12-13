@@ -3,6 +3,7 @@ local History = require("randomforge/history/history_data")
 local BossHistory = require("randomforge/history/boss_history")
 local Durability = require("randomforge/equipment/durability")
 local Language = require("randomforge/language")
+local WreathRules = require("randomforge/equipment/wreath_rules")
 
 local M = {
     prefab = "rf_forge_remnant",
@@ -85,6 +86,17 @@ local function assigned(inst)
 end
 
 function M.Install(inst)
+    if inst.prefab == WreathRules.prefab then
+        local perish = inst.components.perishable
+        local previous = perish.Perish
+        perish.Perish = function(self, ...)
+            if assigned(inst) then
+                return consume(inst, previous, self, ...)
+            end
+            return previous(self, ...)
+        end
+        return
+    end
     local uses = inst.components.finiteuses
     if uses ~= nil then
         local previous = uses.Use

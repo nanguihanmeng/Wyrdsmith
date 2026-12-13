@@ -3,6 +3,7 @@ local Rules = require("randomforge/equipment/quality_rules")
 local State = require("randomforge/equipment/identity_state")
 local Glint = require("randomforge/presentation/tile_glint")
 local Refine = require("randomforge/refinement/slot_rules")
+local WreathRules = require("randomforge/equipment/wreath_rules")
 
 local SLOT_ATLAS = "images/rf_slot_dots.xml"
 local EMPTY_SLOT = { 0.72, 0.72, 0.72, 1 }
@@ -19,6 +20,14 @@ return function(tile)
         return
     end
     tile._rf_installed = true
+    if tile.item.prefab == WreathRules.prefab and tile.ismastersim then
+        local refresh = tile.Refresh
+        tile.Refresh = function(self, ...)
+            refresh(self, ...)
+            self:SetPerishPercent(self.item.components.perishable:GetPercent())
+        end
+        tile:SetPerishPercent(tile.item.components.perishable:GetPercent())
+    end
     local bars = {}
     local slots = {}
     local bound, dirty, removed

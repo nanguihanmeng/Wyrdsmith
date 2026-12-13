@@ -8,6 +8,7 @@
 local Rules = require("randomforge/equipment/quality_rules")
 local Special = require("randomforge/equipment/coverage_special_rules")
 local Extended = require("randomforge/equipment/coverage_extended_rules")
+local WreathRules = require("randomforge/equipment/wreath_rules")
 local Catalog = require("randomforge/history/boss_catalog")
 local Language = require("randomforge/language")
 local text_for = Language.Text
@@ -219,6 +220,34 @@ function M.HistoryLines(prefab, q, s, code, history, status)
     local feature = M.Feature(q, prefab, code)
     if feature ~= nil then
         lines[#lines + 1] = feature
+    end
+    local wreath = prefab == WreathRules.prefab and WreathRules.bonuses[q]
+    if wreath and wreath.health > 0 then
+        lines[#lines + 1] = string.format(
+            text_for(
+                "回理智 +%s · 夜视和抗减速灵药时长 +%s",
+                "Sanity Gain +%s · Night Vision and Vigor +%s"
+            ),
+            percent(wreath.sanity),
+            percent(wreath.elixir)
+        )
+        local abigail = string.format(
+            text_for("阿比盖尔：生命 +%s · 普攻 +%s", "Abigail: Health +%s · Attack +%s"),
+            percent(wreath.health),
+            percent(wreath.damage)
+        )
+        if wreath.planar > 0 then
+            abigail = abigail
+                .. string.format(text_for(" · 位面防御 +%d", " · Planar Defense +%d"), wreath.planar)
+        end
+        lines[#lines + 1] = abigail
+    end
+    if wreath then
+        local reduction = WreathRules.DamageReduction(q, s)
+        if reduction > 0 then
+            lines[#lines + 1] = text_for("阿比盖尔减伤 ", "Abigail Damage Reduction ")
+                .. M.FormatPercent(reduction)
+        end
     end
 
     local adapter = Rules.Adapter(prefab)
