@@ -1,0 +1,211 @@
+local Rules = require("randomforge/equipment/wreath_rules")
+local M = {}
+local WREATH_SOURCE = "wyrdsmith_wreath"
+
+local function worn_bonuses(player)
+    if player == nil or not player:IsValid() or player:HasTag("playerghost") then
+        return nil
+    end
+    local inventory = player.components.inventory
+    local item = inventory and inventory:GetEquippedItem(EQUIPSLOTS.HEAD)
+    if item ~= nil and item:IsValid() then
+        return item._rf_wreath_bonuses, item._rf_wreath_damage_reduction
+    end
+end
+
+local function abigail_bonuses(ghost)
+    local owner = ghost._playerlink
+    local bond = owner and owner.components.ghostlybond
+    if bond ~= nil and bond.ghost == ghost and bond.summoned then
+        return worn_bonuses(owner)
+    end
+end
+
+local function bonus_health(ghost)
+    local bonuses = abigail_bonuses(ghost)
+    return bonuses ~= nil and ghost.base_max_health * bonuses.health or 0
+end
+
+local function refresh_abigail(ghost, restored_health)
+    local health = ghost.components.health
+    local bonuses, reduction = abigail_bonuses(ghost)
+    local defense = ghost.components.planardefense
+    if bonuses ~= nil and bonuses.planar > 0 then
+        defense:AddBonus(ghost, bonuses.planar, WREATH_SOURCE)
+    else
+        defense:RemoveBonus(ghost, WREATH_SOURCE)
+    end
+    if reduction ~= nil and reduction > 0 then
+        health.externalabsorbmodifiers:SetModifier(ghost, reduction, WREATH_SOURCE)
+    else
+        health.externalabsorbmodifiers:RemoveModifier(ghost, WREATH_SOURCE)
+    end
+    local maximum = ghost.base_max_health + ghost.bonus_max_health + bonus_health(ghost)
+    if maximum ~= health.maxhealth or restored_health ~= nil then
+        local current = restored_health or health.currenthealth
+        health.maxhealth = maximum
+        if not health:IsDead() then
+            health:SetPercent(current / maximum, true)
+        end
+        local owner = ghost._playerlink
+        local bar = owner and owner.components.pethealthbar
+        if bar ~= nil then
+            bar:SetMaxHealth(health.maxhealth)
+        end
+    end
+end
+
+local function refresh_owner(player)
+    local bond = player and player.components.ghostlybond
+    local ghost = bond and bond.ghost
+    if ghost ~= nil and ghost:IsValid() and ghost._playerlink == player then
+        refresh_abigail(ghost)
+    end
+end
+
+function M.InstallItem(inst)
+    local perish = inst.components.perishable
+    local armor = inst:AddComponent("armor")
+    armor:InitCondition(Rules.wear_capacity, Rules.absorption)
+    inst._rf_wreath_sanity = inst.components.equippable.dapperness
+
+    -- Perishable owns both the saved fraction and the inventory meter.
+    armor.OnSave = function() end
+    armor.GetPercent = function()
+        return math.max(0, perish:GetPercent())
+    end
+    armor.SetCondition = function(self, amount)
+        self.condition = math.clamp(amount, 0, self.maxcondition)
+        perish:SetPercent(self.condition / self.maxcondition)
+        if self.condition <= 0 and inst:IsValid() then
+            local owner = inst.components.inventoryitem.owner
+            if owner ~= nil then
+                owner:PushEvent("armorbroke", { armor = inst })
+            end
+            perish:Perish()
+        end
+    end
+    local get_absorption = armor.GetAbsorption
+    armor.GetAbsorption = function(self, ...)
+        if inst._rf_wreath_bonuses ~= nil then
+            return get_absorption(self, ...)
+        end
+    end
+    inst:ListenForEvent("perishchange", function(_, data)
+        armor.condition = armor.maxcondition * math.max(0, data.percent)
+    end)
+end
+
+function M.Apply(inst, quality, damage_reduction)
+    local bonuses = Rules.bonuses[quality]
+    inst._rf_wreath_bonuses = bonuses
+    inst._rf_wreath_damage_reduction = damage_reduction
+    inst.components.equippable.dapperness = inst._rf_wreath_sanity * (1 + bonuses.sanity)
+    refresh_owner(inst.components.inventoryitem.owner)
+    return true
+end
+
+function M.Remove(inst)
+    inst._rf_wreath_bonuses = nil
+    inst._rf_wreath_damage_reduction = nil
+    inst.components.equippable.dapperness = inst._rf_wreath_sanity
+    refresh_owner(inst.components.inventoryitem.owner)
+end
+
+function M.InstallPlayer(player)
+    if player.prefab ~= "wendy" then
+        return
+    end
+    local function update_head(owner, data)
+        if data ~= nil and data.eslot == EQUIPSLOTS.HEAD then
+            refresh_owner(owner)
+        end
+    end
+    player:ListenForEvent("equip", update_head)
+    player:ListenForEvent("unequip", update_head)
+    player:ListenForEvent("ghostlybond_summoncomplete", refresh_owner)
+    player:ListenForEvent("ghostlybond_recallcomplete", refresh_owner)
+    player:ListenForEvent("ms_becameghost", refresh_owner)
+    player:ListenForEvent("ms_respawnedfromghost", refresh_owner)
+end
+
+function M.InstallAbigail(ghost)
+    local health = ghost.components.health
+    local set_max_health = health.SetMaxHealth
+    health.SetMaxHealth = function(self, maximum)
+        return set_max_health(self, maximum + bonus_health(ghost))
+    end
+    local set_val = health.SetVal
+    health.SetVal = function(self, value, ...)
+        local extra = bonus_health(ghost)
+        if extra == 0 or ghost._rf_wreath_setting_health then
+            return set_val(self, value, ...)
+        end
+        -- Native Sisturn decay compares current health with base_max_health.
+        local base = ghost.base_max_health
+        ghost._rf_wreath_setting_health = true
+        ghost.base_max_health = base + extra
+        set_val(self, value, ...)
+        ghost.base_max_health = base
+        ghost._rf_wreath_setting_health = nil
+    end
+
+    local save_health, load_health = health.OnSave, health.OnLoad
+    health.OnSave = function(self)
+        local data = save_health(self)
+        data.rf_wreath_health = bonus_health(ghost) > 0 or nil
+        return data
+    end
+    health.OnLoad = function(self, data)
+        if data ~= nil and data.rf_wreath_health then
+            ghost._rf_wreath_loaded_health = data.health
+        end
+        return load_health(self, data)
+    end
+    local link_to_player = ghost.LinkToPlayer
+    local lost_player = ghost._onlostplayerlink
+    ghost._onlostplayerlink = function(...)
+        lost_player(...)
+        if ghost:IsValid() then
+            refresh_abigail(ghost)
+        end
+    end
+    ghost.LinkToPlayer = function(self, player)
+        link_to_player(self, player)
+        self:DoTaskInTime(0, function()
+            if self._playerlink == player then
+                local restored_health = self._rf_wreath_loaded_health
+                self._rf_wreath_loaded_health = nil
+                refresh_abigail(self, restored_health)
+            end
+        end)
+    end
+
+    local combat = ghost.components.combat
+    local calc_damage = combat.CalcDamage
+    combat.CalcDamage = function(self, ...)
+        local damage, special = calc_damage(self, ...)
+        local bonuses = abigail_bonuses(ghost)
+        if bonuses ~= nil and not ghost:HasTag("gestalt") then
+            damage = damage * (1 + bonuses.damage)
+        end
+        return damage, special
+    end
+end
+
+function M.InstallElixir(buff)
+    local apply_skill = buff.buff_skill_modifier_fn
+    buff.buff_skill_modifier_fn = function(self, giver, target)
+        apply_skill(self, giver, target)
+        local bonuses = target:HasTag("player") and worn_bonuses(target)
+        if bonuses and bonuses.elixir > 0 then
+            local timer = self.components.timer
+            timer:SetTimeLeft(
+                "decay",
+                timer:GetTimeLeft("decay") + self.potion_tunings.DURATION_PLAYER * bonuses.elixir
+            )
+        end
+    end
+end
+
+return M

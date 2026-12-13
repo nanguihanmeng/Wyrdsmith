@@ -4,6 +4,8 @@ local Durability = require("randomforge/equipment/durability")
 local PlanarEffect = require("randomforge/equipment/planar_effect")
 local Traits = require("randomforge/equipment/traits")
 local CoverageEffect = require("randomforge/equipment/coverage_effect")
+local WreathRules = require("randomforge/equipment/wreath_rules")
+local Wreath = require("randomforge/equipment/wraith_wreath")
 local MeteorRefine = require("randomforge/refinement/slot_rules")
 
 local Identity = Class(function(self, inst)
@@ -61,6 +63,9 @@ function Identity:RemoveEffect()
     PlanarEffect.RemoveRefinement(self)
     Durability.Remove(self)
     ArmorEffect.Remove(self)
+    if self.inst.prefab == WreathRules.prefab then
+        Wreath.Remove(self.inst)
+    end
     local effect = self._effect
     self._weapon_pending = nil
     if effect == nil then
@@ -94,11 +99,23 @@ function Identity:Apply()
     end
     local planar_factor = Rules.PlanarMultiplier(self.record.quality, self.record.strength)
     if Rules.Adapter(self.inst.prefab) == "fixed_armor" then
-        return ArmorEffect.Apply(self, Rules.Multiplier(self.record.quality, self.record.strength))
-            and Durability.Apply(self)
+        local factor = Rules.Multiplier(self.record.quality, self.record.strength)
+        local is_wreath = self.inst.prefab == WreathRules.prefab
+        local quality = Rules.qualities[self.record.quality].multiplier
+        local wreath_capacity = is_wreath and WreathRules.Capacity(quality, factor / quality) or nil
+        return ArmorEffect.Apply(self, factor)
+            and Durability.Apply(self, wreath_capacity)
             and PlanarEffect.Apply(self, planar_factor)
             and Traits.Apply(self)
             and CoverageEffect.Apply(self)
+            and (
+                not is_wreath
+                or Wreath.Apply(
+                    self.inst,
+                    self.record.quality,
+                    WreathRules.DamageReduction(self.record.quality, self.record.strength)
+                )
+            )
     end
     if
         Rules.Adapter(self.inst.prefab) == "hybrid"
