@@ -16,6 +16,8 @@ local Crafting = G.require("randomforge/crafting/crafting")
 local Upgrade = G.require("randomforge/equipment/upgrade_identity")
 local Cosmetics = G.require("randomforge/presentation/cosmetics")
 local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
+local WreathRules = G.require("randomforge/equipment/wreath_rules")
+local Wreath = G.require("randomforge/equipment/wraith_wreath")
 local BossHistory = G.require("randomforge/history/boss_history")
 AddPrefabPostInit("world", BossHistory.InstallWorld)
 local BossCatalog = G.require("randomforge/history/boss_catalog")
@@ -111,10 +113,28 @@ end)
 
 local workshop_equipment = G.KnownModIndex and WorkshopEquipment.Register(G.KnownModIndex:GetModsToLoad()) or {}
 WorkshopEquipment.InstallExpansion(workshop_equipment, AddComponentPostInit)
+AddPrefabPostInit("abigail", function(inst)
+    if G.TheWorld.ismastersim then
+        Wreath.InstallAbigail(inst)
+    end
+end)
+for _, prefab in G.ipairs({ "ghostlyelixir_attack_buff", "ghostlyelixir_speed_buff" }) do
+    AddPrefabPostInit(prefab, function(inst)
+        if G.TheWorld.ismastersim then
+            Wreath.InstallElixir(inst)
+        end
+    end)
+end
 for prefab in G.pairs(Rules.supported) do
     AddPrefabPostInit(prefab, function(inst)
         Cosmetics.InstallItem(inst)
+        if inst.prefab == WreathRules.prefab then
+            inst:AddTag("hide_percentage")
+        end
         if G.TheWorld.ismastersim then
+            if inst.prefab == WreathRules.prefab then
+                Wreath.InstallItem(inst)
+            end
             inst:AddComponent("rf_identity")
             inst:AddComponent("rf_history")
             BossHistory.InstallWeapon(inst)
@@ -152,6 +172,7 @@ AddPlayerPostInit(function(player)
     end
     Cosmetics.InstallPlayer(player)
     MeteorRefine.InstallPlayer(player)
+    Wreath.InstallPlayer(player)
     if player.components.health ~= nil and player.components.inventory ~= nil then
         player:AddComponent("rf_vitality")
     end
