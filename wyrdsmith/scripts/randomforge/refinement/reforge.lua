@@ -4,21 +4,40 @@ local BossHistory = require("randomforge/history/boss_history")
 local Durability = require("randomforge/equipment/durability")
 local Language = require("randomforge/language")
 local WreathRules = require("randomforge/equipment/wreath_rules")
+local Equipment = require("randomforge/refinement/reforge_equipment")
+local IdentityState = require("randomforge/equipment/identity_state")
 
 local M = {
     prefab = "rf_forge_remnant",
-    version = "equipment-reforge-1.1",
-    cost = {
-        { "livinglog", 4, "活木头", "Living Log" },
-        { "purplegem", 2, "紫宝石", "Purple Gem" },
-        { "gears", 2, "齿轮", "Gears" },
-        { "opalpreciousgem", 1, "彩虹宝石", "Iridescent Gem" },
-    },
+    version = "equipment-reforge-1.2",
+}
+local base_cost = {
+    { "livinglog", 4, "活木头", "Living Log" },
+    { "purplegem", 2, "紫宝石", "Purple Gem" },
+    { "gears", 2, "齿轮", "Gears" },
 }
 
-function M.CostText()
+function M.GemCost(count)
+    count = count or 0
+    if count < 5 then
+        return 0
+    end
+    -- At the growth cap, keep the established repeat-reforge price.
+    return count < Durability.max_reforges and 2 or 1
+end
+
+function M.Cost(count)
+    local cost = { unpack(base_cost) }
+    local gems = M.GemCost(count)
+    if gems > 0 then
+        cost[#cost + 1] = { "opalpreciousgem", gems, "彩虹宝石", "Iridescent Gem" }
+    end
+    return cost
+end
+
+function M.CostText(count)
     local parts = {}
-    for index, row in ipairs(M.cost) do
+    for index, row in ipairs(M.Cost(count)) do
         parts[index] = Language.Text(row[3], row[4]) .. "×" .. row[2]
     end
     return table.concat(parts, " / ", 1, 2) .. "\n" .. table.concat(parts, " / ", 3)
@@ -85,12 +104,37 @@ local function assigned(inst)
     return inst:IsValid() and id ~= nil and id:IsAssigned() and not id:IsQuarantined()
 end
 
+function M.CanOffer(inst)
+    if inst.prefab == M.prefab then
+        return inst._rf_remnant_source ~= nil and inst._rf_remnant_source:value() ~= ""
+    end
+    return Equipment.Profile(inst) ~= nil and IdentityState.Read(inst) ~= nil
+end
+
 function M.Install(inst)
-    if inst.prefab == WreathRules.prefab then
+    if inst.prefab == "nightstick" then
+        local fueled = inst.components.fueled
+        if fueled ~= nil then
+            local previous = fueled.DoUpdate
+            fueled.DoUpdate = function(self, dt, ...)
+                if
+                    self.consuming
+                    and self.currentfuel > 0
+                    and dt * self.rate * self.rate_modifiers:Get() >= self.currentfuel
+                    and assigned(inst)
+                then
+                    return consume(inst, previous, self, dt, ...)
+                end
+                return previous(self, dt, ...)
+            end
+        end
+        return
+    end
+    if inst.prefab == WreathRules.prefab or inst.prefab == "hambat" then
         local perish = inst.components.perishable
         local previous = perish.Perish
         perish.Perish = function(self, ...)
-            if assigned(inst) then
+            if assigned(inst) and (inst.prefab ~= "hambat" or (self.perishremainingtime or math.huge) <= 0) then
                 return consume(inst, previous, self, ...)
             end
             return previous(self, ...)
@@ -190,7 +234,7 @@ local function restore(item, record)
         return false
     end
     local identity = Rules.Copy(record.identity)
-    Durability.AdvanceReforge(identity)
+    Durability.AdvanceReforge(identity, item.prefab)
     id:OnLoad(identity)
     id:LoadPostPass()
     if not id:IsAssigned() or id:IsQuarantined() then
@@ -200,95 +244,182 @@ local function restore(item, record)
     return true
 end
 
+local function restore_original(identity, before, condition, wear, identity_changed)
+    local item = identity.inst
+    identity.record = before
+    local effects_restored = true
+    if identity_changed then
+        local applied, result = pcall(identity.Apply, identity)
+        effects_restored = applied and result == true
+        if not effects_restored and Durability.HasReforgeGrowth(item.prefab) and not Durability.Apply(identity) then
+            return false, "previous durability unavailable"
+        end
+    end
+    local components = item.components
+    if condition ~= components.armor and condition ~= components.finiteuses and condition ~= components.fueled then
+        return false, "original wear component unavailable"
+    end
+    if condition:GetPercent() ~= wear.percent then
+        condition:SetPercent(wear.percent)
+    end
+    if components.forgerepairable ~= nil then
+        components.forgerepairable:SetRepairable(wear.repairable)
+    end
+    if
+        not item:IsValid()
+        or math.abs(condition:GetPercent() - wear.percent) > 0.000001
+        or item:HasTag("broken") ~= wear.is_broken
+    then
+        return false, "original wear or broken state could not be restored"
+    end
+    return effects_restored, "previous equipment effects could not be reapplied"
+end
+
+-- Keep materials as inventory entities until the selected equipment has been restored.
+local function reserve_cost(inventory, cost, reserved, can_use_station)
+    for _, row in ipairs(cost) do
+        local prefab, remaining = row[1], row[2]
+        while remaining > 0 do
+            if not can_use_station() then
+                return false
+            end
+            local source, count = next(inventory:GetCraftingIngredient(prefab, remaining))
+            if source == nil or not source:IsValid() or count <= 0 or count > remaining then
+                return false
+            end
+            local amount = take(inventory, source, count, reserved, true)
+            if not amount then
+                return false
+            end
+            remaining = remaining - amount
+        end
+    end
+    return true
+end
+
 function M.Restore(action)
     if not TheWorld.ismastersim then
         return false
     end
-    local player, remnant = action.doer, action.invobject
-    if
-        player == nil
-        or not player:IsValid()
-        or not player:HasTag("player")
-        or remnant == nil
-        or not remnant:IsValid()
-        or remnant.prefab ~= M.prefab
-    then
+    local player, input = action.doer, action.invobject
+    if player == nil or not player:IsValid() or not player:HasTag("player") or input == nil or not input:IsValid() then
         return false
     end
     local inventory = player.components.inventory
-    local record = remnant._rf_forge_record
+    local holder = input.components.inventoryitem
+    local remnant = input.prefab == M.prefab
+    local record = remnant and input._rf_forge_record
+    local profile = Equipment.Profile(input)
+    local condition = profile and Equipment.Component(input, profile)
+    local identity = not remnant and input.components.rf_identity
     if
         inventory == nil
         or player._rf_reforging
-        or remnant._rf_reforging
-        or not M.Validate(record)
-        or remnant.components.inventoryitem:GetGrandOwner() ~= player
+        or input._rf_reforging
+        or holder == nil
+        or holder:GetGrandOwner() ~= player
+        or (remnant and not M.Validate(record))
+        or (not remnant and (not condition or not assigned(input)))
     then
         return false
     end
-    local station = action.target
+    local target = action.target
+    local station = target
     if station == nil then
         station = M.FindStation(player)
         if station == nil then
             return false
         end
-    elseif inventory:GetActiveItem() ~= remnant or not M.CanUseStation(player, station) then
+    elseif inventory:GetActiveItem() ~= input or not M.CanUseStation(player, station) then
         return false
     end
-    for _, row in ipairs(M.cost) do
+    local function can_use_station()
+        return M.CanUseStation(player, station)
+    end
+    local function can_commit()
+        return input:IsValid()
+            and holder:GetGrandOwner() == player
+            and (target == nil or inventory:GetActiveItem() == input)
+            and can_use_station()
+    end
+    local before = identity and identity.record
+    local cost = M.Cost(Durability.ReforgeCount(remnant and record.identity or before))
+    for _, row in ipairs(cost) do
         if not inventory:Has(row[1], row[2], true) then
             return false
         end
     end
 
-    local reserved, product = {}
+    local reserved, product, wear = {}
+    local identity_changed = false
     local position = player:GetPosition()
     if not TheWorld.Map:IsPassableAtPoint(position:Get()) then
         position = station:GetPosition()
     end
-    player._rf_reforging, remnant._rf_reforging = true, true
+    player._rf_reforging, input._rf_reforging = true, true
     local ok, success = pcall(function()
-        product = SpawnPrefab(record.prefab)
-        if product == nil or not restore(product, record) then
+        -- Removing an ingredient can trigger inventory callbacks that change the active item.
+        if not reserve_cost(inventory, cost, reserved, can_use_station) or not can_commit() then
             return false
         end
-        for _, row in ipairs(M.cost) do
-            local remaining = row[2]
-            while remaining > 0 do
-                if not M.CanUseStation(player, station) then
-                    return false
-                end
-                local source, count = next(inventory:GetCraftingIngredient(row[1], remaining))
-                if source == nil or not source:IsValid() or count <= 0 or count > remaining then
-                    return false
-                end
-                local amount = take(inventory, source, count, reserved, true)
-                if not amount then
-                    return false
-                end
-                remaining = remaining - amount
-            end
+        if remnant then
+            product = SpawnPrefab(record.prefab)
+            return product ~= nil
+                and restore(product, record)
+                and can_commit()
+                and take(inventory, input, 1, reserved, false) == 1
+                and can_use_station()
+                and deliver(inventory, product, position)
         end
         if
-            not M.CanUseStation(player, station)
-            or not remnant:IsValid()
-            or remnant.components.inventoryitem:GetGrandOwner() ~= player
-            or take(inventory, remnant, 1, reserved, false) ~= 1
-            or not M.CanUseStation(player, station)
+            identity.record ~= before
+            or Equipment.Profile(input) ~= profile
+            or Equipment.Component(input, profile) ~= condition
         then
             return false
         end
-        if not deliver(inventory, product, position) then
+        local forge = input.components.forgerepairable
+        wear = {
+            percent = condition:GetPercent(),
+            is_broken = input:HasTag("broken"),
+            repairable = forge ~= nil and forge.repairable or false,
+        }
+        -- Native and compatibility callbacks must succeed before any reforge growth is applied.
+        if
+            not Equipment.Restore(input, profile, player)
+            or not can_commit()
+            or identity.record ~= before
+            or Equipment.Component(input, profile) ~= condition
+        then
             return false
         end
-        return true
+        local advanced = identity:GetIdentity()
+        Durability.AdvanceReforge(advanced, input.prefab)
+        identity.record = advanced
+        identity_changed = true
+        return identity:Apply()
     end)
     if ok and success then
-        BossHistory.TransferWeapon(remnant, product)
+        if remnant then
+            BossHistory.TransferWeapon(input, product)
+        end
         for _, unit in ipairs(reserved) do
             unit:Remove()
         end
+        if identity then
+            local published, reason = pcall(identity.Publish, identity)
+            if not published then
+                print("[RandomForge] reforge publication: " .. tostring(reason))
+            end
+        end
     else
+        if wear ~= nil and input:IsValid() then
+            local restored, restored_state, reason =
+                pcall(restore_original, identity, before, condition, wear, identity_changed)
+            if not restored or not restored_state then
+                print("[RandomForge] reforge rollback: " .. tostring(restored and reason or restored_state))
+            end
+        end
         if product ~= nil and product:IsValid() then
             product:Remove()
         end
@@ -301,7 +432,7 @@ function M.Restore(action)
             print("[RandomForge] reforge rejected: " .. tostring(success))
         end
     end
-    player._rf_reforging, remnant._rf_reforging = nil, nil
+    player._rf_reforging, input._rf_reforging = nil, nil
     return ok and success == true
 end
 

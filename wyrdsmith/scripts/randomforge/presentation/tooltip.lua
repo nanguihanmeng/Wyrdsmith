@@ -12,6 +12,7 @@ local WreathRules = require("randomforge/equipment/wreath_rules")
 local BorrowedTimeRules = require("randomforge/equipment/borrowed_time_rules")
 local Catalog = require("randomforge/history/boss_catalog")
 local Language = require("randomforge/language")
+local Reforge = require("randomforge/refinement/reforge")
 local text_for = Language.Text
 
 local M = {}
@@ -307,10 +308,24 @@ function M.HistoryLines(prefab, q, s, code, history, status)
     return lines
 end
 
+local function reforge_line(prefab, count, is_equipment)
+    local durability = require("randomforge/equipment/durability")
+    local maximum = durability.max_reforges
+    local growth = durability.HasReforgeGrowth(prefab)
+    local label = growth and text_for("复铸成长 %d/%d", "Reforges %d/%d")
+        or text_for("复铸记录 %d/%d", "Reforges %d/%d")
+    local recovery = is_equipment
+            and growth
+            and count == maximum
+            and text_for(" · 脱战恢复耐久", " · Repairs outside combat")
+        or ""
+    return string.format(label, count, maximum) .. recovery
+end
+
 -- values is the DisplayState sample: { flags, damage, absorption, planar }.
 -- Only flagged, finite values are printed; a missing getter omits the line
 -- instead of fabricating 0 or a dash.
-function M.Format(item, q, s, values, history, status, expanded, code, reforges)
+function M.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge)
     if item == nil or not valid_quality(q, s) then
         return ""
     end
@@ -325,11 +340,12 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
             text_for("原装备 ", "Original Gear ") .. name,
             text_for("炼金引擎旁右键物品栏玉佩", "Right-click the remnant near an Alchemy Engine"),
             text_for("或拿起玉佩左键点击引擎", "Or hold it and left-click the Engine"),
-            require("randomforge/refinement/reforge").CostText(),
+            Reforge.CostText(reforges),
         }
         if expanded then
-            local maximum = require("randomforge/equipment/durability").max_reforges
-            lines[#lines + 1] = string.format(text_for("复铸成长 %d/%d", "Reforges %d/%d"), reforges or 0, maximum)
+            lines[#lines + 1] = reforge_line(prefab, reforges or 0, false)
+        end
+        if expanded and Reforge.GemCost(reforges) > 0 then
             lines[#lines + 1] =
                 text_for("借彩虹宝石引来月光。", "An Iridescent Gem draws down the moonlight.")
             lines[#lines + 1] = text_for(
@@ -388,9 +404,12 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
 
     if expanded then
         if reforges ~= nil then
-            local maximum = require("randomforge/equipment/durability").max_reforges
-            lines[#lines + 1] = string.format(text_for("复铸成长 %d/%d", "Reforges %d/%d"), reforges, maximum)
-                .. (reforges == maximum and text_for(" · 脱战恢复耐久", " · Repairs outside combat") or "")
+            lines[#lines + 1] = reforge_line(item.prefab, reforges, true)
+        end
+        if can_reforge then
+            lines[#lines + 1] =
+                text_for("拿起装备左键点击炼金引擎", "Hold the item and left-click the Alchemy Engine")
+            lines[#lines + 1] = Reforge.CostText(reforges)
         end
         for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status)) do
             lines[#lines + 1] = line

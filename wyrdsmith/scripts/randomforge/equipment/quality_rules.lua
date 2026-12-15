@@ -224,7 +224,7 @@ function M.IsKnownVersions(record)
     end
     if
         record.versions.reforge_durability ~= nil
-        and record.versions.reforge_durability ~= Durability.reforge_version
+        and not Durability.IsReforgeVersion(record.versions.reforge_durability)
     then
         return false
     end
@@ -287,7 +287,17 @@ function M.ValidateRecord(record, prefab)
     elseif record.reforges ~= nil then
         return false, "missing reforge rule"
     end
-    if Durability.TracksProgress(record) and not Durability.ValidProgress(record.durability) then
+    if
+        record.reforge_legacy_count ~= nil
+        and (
+            record.versions.reforge_durability ~= Durability.reforge_version
+            or not Durability.ValidReforgeCount(record.reforge_legacy_count)
+            or record.reforge_legacy_count >= record.reforges
+        )
+    then
+        return false, "invalid legacy reforge growth baseline"
+    end
+    if Durability.TracksProgress(record, prefab) and not Durability.ValidProgress(record.durability) then
         return false, "invalid durability progress"
     end
     local kind = record.adapter or "weapon" -- P1 schema1 records remain valid.

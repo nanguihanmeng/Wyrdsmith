@@ -30,13 +30,11 @@ return function(G, Reforge, MeteorRefine, api)
         end)
         local reforge_action = AddAction("RF_REFORGE", Language.Text("复铸", "Reforge"), Reforge.Restore)
         reforge_action.distance = G.TUNING.RESEARCH_MACHINE_DIST
-        local function is_remnant(inst)
-            return inst._rf_remnant_source ~= nil and inst._rf_remnant_source:value() ~= ""
-        end
         AddComponentAction("INVENTORY", "inventoryitem", function(inst, doer, actions, right)
             -- The native mouse inventory right-click collects with right == nil.
             if
-                is_remnant(inst)
+                inst.prefab == Reforge.prefab
+                and Reforge.CanOffer(inst)
                 and (right or right == nil and doer.replica.inventory:GetActiveItem() == nil)
                 and Reforge.FindStation(doer) ~= nil
             then
@@ -44,7 +42,7 @@ return function(G, Reforge, MeteorRefine, api)
             end
         end)
         AddComponentAction("USEITEM", "inventoryitem", function(inst, doer, target, actions, right)
-            if not right and is_remnant(inst) and Reforge.CanUseStation(doer, target) then
+            if not right and Reforge.CanOffer(inst) and Reforge.CanUseStation(doer, target) then
                 actions[#actions + 1] = reforge_action
             end
         end)

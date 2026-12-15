@@ -10,6 +10,7 @@ local HistoryState = require("randomforge/history/history_state")
 local DisplayState = require("randomforge/presentation/display_state")
 local Tooltip = require("randomforge/presentation/tooltip")
 local Refine = require("randomforge/refinement/slot_rules")
+local Reforge = require("randomforge/refinement/reforge")
 
 local M = {}
 
@@ -95,6 +96,13 @@ local function read_history(item)
         return nil, "unknown"
     end
     return history, status, reforges
+end
+
+local function history_payload(item, expanded)
+    local state = item._rf_history_entity
+    if (expanded or item.prefab == Reforge.prefab) and valid(state) and state._history_owner == item then
+        return state._payload:value()
+    end
 end
 
 local function signature(item, q, s, values, expanded, code)
@@ -187,10 +195,11 @@ local function format_item(item)
     local values = get_values(item)
     local expanded = expanded_now()
     local history, status, reforges
-    if expanded then
+    if expanded or item.prefab == Reforge.prefab then
         history, status, reforges = read_history(item)
     end
-    local block = Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges)
+    local can_reforge = expanded and Reforge.CanOffer(item)
+    local block = Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge)
     local count = State.ReadRefineSlots ~= nil and State.ReadRefineSlots(item) or 1
     for slot = 1, count do
         local refine = State.ReadRefine(item, slot)
@@ -217,6 +226,7 @@ local function build_block(tile)
         return nil
     end
     tile._rf_native_sig = signature(tile.item, q, s, values, expanded, code)
+    tile._rf_native_history = history_payload(tile.item, expanded)
     if block == nil or block == "" then
         return nil
     end
@@ -289,6 +299,7 @@ function M.InstallTile(tile)
         remove_key_handler(tile)
         tile._rf_native_tile = nil
         tile._rf_native_sig = nil
+        tile._rf_native_history = nil
         if tile._rf_native_describe ~= nil then
             tile.GetDescriptionString = tile._rf_native_describe
             tile._rf_native_describe = nil
@@ -318,7 +329,10 @@ function M.RefreshTile(tile)
     request(tile.item)
     local values = get_values(tile.item)
     local expanded = expanded_now()
-    if signature(tile.item, q, s, values, expanded, code) ~= tile._rf_native_sig then
+    if
+        signature(tile.item, q, s, values, expanded, code) ~= tile._rf_native_sig
+        or history_payload(tile.item, expanded) ~= tile._rf_native_history
+    then
         pcall(tile.UpdateTooltip, tile)
     end
 end

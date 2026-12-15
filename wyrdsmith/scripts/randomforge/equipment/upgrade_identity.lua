@@ -185,8 +185,9 @@ function M.Transfer(source, target)
     if Durability.ReforgeCount(old) > 0 then
         record.versions.reforge_durability = old_versions.reforge_durability
         record.reforges = old.reforges
+        record.reforge_legacy_count = old.reforge_legacy_count
     end
-    if Durability.TracksProgress(record) then
+    if Durability.TracksProgress(record, target.prefab) then
         -- Percent comes from the target's own native component (factory full),
         -- never from the source. The spear's native callback subsequently does
         -- SetPercent(source) anyway; the husk native craft is full.
