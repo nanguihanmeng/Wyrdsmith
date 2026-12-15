@@ -97,7 +97,8 @@ function M.LocationName(data, row)
 end
 
 local function pay(player, dial, eye, data, send)
-    if data == nil then
+    local receipt = player.components.rf_meteor_survey_receipt
+    if data == nil or receipt == nil then
         send("unavailable")
         return
     end
@@ -116,9 +117,9 @@ local function pay(player, dial, eye, data, send)
         send("invalid")
         return
     end
+    receipt:Record(data)
     unit:Remove()
-    data.local_map = data.shard == tostring(TheShard:GetShardId())
-    send("ok", data)
+    send("ok", receipt:Read())
 end
 
 function M.Query(player, dial, eye, id, send, ask_shard)
@@ -209,13 +210,16 @@ function M.Install(api)
             api.SendModRPCToShard(api.GetShardModRPC(NS, "query"), master, ticket)
         end)
     end
-    local function open(dial)
+    local function open(dial, data)
         if ThePlayer == nil or TheFrontEnd == nil or not M.CanUse(ThePlayer, dial) then
             return
         end
         local current = TheFrontEnd:GetActiveScreen()
         if current ~= nil and current.name == "RFMeteorSurvey" then
             return
+        end
+        if data ~= nil then
+            require("randomforge/presentation/meteor_survey_map").Store(data)
         end
         local Screen = require("screens/rf_meteor_survey")
         local screen = Screen(ThePlayer, function(window, eye)
@@ -245,7 +249,9 @@ function M.Install(api)
         end
         TheFrontEnd:PushScreen(screen)
     end
-    api.AddClientModRPCHandler(NS, "open", open)
+    api.AddClientModRPCHandler(NS, "open", function(dial, payload)
+        open(dial, payload ~= nil and payload ~= "" and json.decode(payload) or nil)
+    end)
     api.AddClientModRPCHandler(NS, "result", function(id, status, payload)
         local data = payload ~= "" and json.decode(payload) or nil
         receive_result(id, status, data)
@@ -274,10 +280,17 @@ function M.Install(api)
         if not M.CanUse(act.doer, act.target) then
             return false
         end
+        local receipt = act.doer.components.rf_meteor_survey_receipt
+        local last_result = receipt ~= nil and receipt:Read() or nil
         if not TheNet:IsDedicated() and act.doer == ThePlayer then
-            open(act.target)
+            open(act.target, last_result)
         elseif act.doer.userid ~= nil and act.doer.userid ~= "" then
-            api.SendModRPCToClient(api.GetClientModRPC(NS, "open"), act.doer.userid, act.target)
+            api.SendModRPCToClient(
+                api.GetClientModRPC(NS, "open"),
+                act.doer.userid,
+                act.target,
+                last_result ~= nil and json.encode(last_result) or ""
+            )
         end
         return true
     end)

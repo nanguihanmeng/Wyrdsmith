@@ -193,6 +193,7 @@ AddPlayerPostInit(function(player)
     if not G.TheWorld.ismastersim then
         return
     end
+    player:AddComponent("rf_meteor_survey_receipt")
     Cosmetics.InstallPlayer(player)
     MeteorRefine.InstallPlayer(player)
     Wreath.InstallPlayer(player)

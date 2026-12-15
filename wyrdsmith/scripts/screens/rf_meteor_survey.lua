@@ -83,7 +83,7 @@ local SurveyScreen = Class(Screen, function(self, player, submit)
         self.inst:ListenForEvent(event, refresh, player)
     end
     self:RefreshEyes()
-    self:ShowResults(Map.Get())
+    self:ShowResults(Map.Get(), true)
 end)
 
 function SurveyScreen:RefreshEyes()
@@ -157,7 +157,7 @@ function SurveyScreen:RefreshPayment()
     end
 end
 
-function SurveyScreen:ShowResults(result)
+function SurveyScreen:ShowResults(result, show_previous)
     local rows = {}
     self.open_map:Hide()
     if result ~= nil then
@@ -168,6 +168,9 @@ function SurveyScreen:ShowResults(result)
             rows[1] = TextFor("本次观测未发现可开采的陨石", "No unmined meteors found.")
         elseif Map.IsLocal(result) then
             self.open_map:Show()
+        end
+        if show_previous then
+            table.insert(rows, 1, TextFor("上次观测", "Previous Survey"))
         end
     end
     self.rows:SetString(table.concat(rows, "\n"))
@@ -208,7 +211,7 @@ function SurveyScreen:Result(id, status, data)
     elseif status == "unavailable" then
         self.message = TextFor("暂时无法观测", "Survey unavailable")
     else
-        self.message = TextFor("请靠近月相台并选一枚月眼", "Approach the Moon Dial and select a Moonlens")
+        self.message = TextFor("请靠近月晷并选一枚月眼", "Approach the Moon Dial and select a Moonlens")
     end
     self:RefreshEyes()
 end
