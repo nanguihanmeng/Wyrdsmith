@@ -7,6 +7,7 @@ local Rules = require("randomforge/equipment/quality_rules")
 local State = require("randomforge/equipment/identity_state")
 local Refine = require("randomforge/refinement/slot_rules")
 local DisplayState = require("randomforge/presentation/display_state")
+local Language = require("randomforge/language")
 
 local PAGE_SIZE = 12
 local ScreenClass = Class(Screen, function(self, player, station, submit, craft)
@@ -144,7 +145,11 @@ function ScreenClass:SelectedCode()
     local melee_only = profile ~= nil and (profile.ratio ~= nil or profile.damage_bonus ~= nil)
     if
         profile ~= nil
-        and (not melee_only or not equipment:HasAnyTag("projectile", "rangedweapon", "pseudorangedweapon"))
+        and (not melee_only or equipment.prefab == "lighter" or not equipment:HasAnyTag(
+            "projectile",
+            "rangedweapon",
+            "pseudorangedweapon"
+        ))
         and (profile.effect == nil or not profile.effect.waterproof or equipment:HasTag("waterproofer"))
         and Refine.CanRefine(Rules.Adapter(equipment.prefab), old, code)
     then
@@ -178,6 +183,17 @@ function ScreenClass:DescribePreview(code, old)
         return "开启第 " .. -code .. " 槽 · 新槽为空"
     end
     local message = Refine.Describe(code)
+    local equipment = self.selected_equipment
+    local profile = Refine.Get(code)
+    if equipment.prefab == "lighter" then
+        local willow_only = self.player.prefab ~= "willow"
+        local melee_only = profile.damage_bonus ~= nil or profile.ratio ~= nil
+        if willow_only then
+            return message .. Language.Text(" · 薇洛持用时生效", " · Applies when wielded by Willow")
+        elseif melee_only then
+            return message .. Language.Text(" · 近战形态生效", " · Melee form only")
+        end
+    end
     if not self.numeric_preview then
         return message
     end

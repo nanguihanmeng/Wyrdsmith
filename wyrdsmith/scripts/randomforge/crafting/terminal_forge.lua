@@ -61,7 +61,7 @@ function M.Register(add_recipe, ingredient, tech, strings)
     local prefabs = {}
     for prefab in pairs(Rules.supported) do
         local original = AllRecipes[prefab]
-        if Rules.IsCraft({ prefab = prefab }, original) then
+        if prefab ~= "lighter" and Rules.IsCraft({ prefab = prefab }, original) then
             prefabs[#prefabs + 1] = prefab
         end
     end

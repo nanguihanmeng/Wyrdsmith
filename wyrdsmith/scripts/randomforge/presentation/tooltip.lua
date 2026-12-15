@@ -93,6 +93,12 @@ end
 -- Quality-only trait sentence. Reused from the historical text tooltip; it
 -- never adds a second strength multiplier and never invents a trait.
 function M.Feature(q, prefab, code)
+    if prefab == "lighter" then
+        return text_for(
+            "薇洛 · 攻击叠加灼烧，亲和改变攻击效果",
+            "Willow · Stack burns with hits. Affinity changes attacks."
+        )
+    end
     if prefab == BorrowedTimeRules.prefab then
         local economy = code ~= nil and code >= 9 and code <= 15 and Special.Economy(q) or 0
         local fuel = M.FormatNumber(economy * 100, 1) .. "%"

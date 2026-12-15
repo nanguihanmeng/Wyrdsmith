@@ -114,7 +114,9 @@ function M.Hammer(player, station, item, ore, expected, slot)
             or ((profile.insulation ~= nil or profile.planar == "planardefense") and item.components.armor == nil)
             or (profile.effect ~= nil and profile.effect.armor_only and item.components.armor == nil)
             or (profile.effect ~= nil and profile.effect.waterproof and not EquipmentEffects.HasWaterproofness(item))
-            or (profile.ratio ~= nil or profile.damage_bonus ~= nil) and not IsMelee(item)
+            or (profile.ratio ~= nil or profile.damage_bonus ~= nil)
+                and item.prefab ~= "lighter"
+                and not IsMelee(item)
         then
             return false
         end
@@ -303,6 +305,7 @@ local function InstallWeaponProc(player)
             or not target:IsValid()
             or player.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS) ~= weapon
             or not IsMelee(weapon)
+            or (weapon.prefab == "lighter" and player.prefab ~= "willow")
         then
             combo = nil
             return original(self, target, weapon, projectile, ...)

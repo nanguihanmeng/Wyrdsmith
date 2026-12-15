@@ -1,0 +1,27 @@
+local M = {}
+
+M.range = { -0.10, 0, 0.10, 0.22, 0.40, 0.68, 1.15, 2.00 }
+M.max_stacks = 10
+M.planar = 6
+M.lunar_targets = 2
+M.lunar_radius = 5
+M.lunar_splash = 0.5
+M.guard_time = 4
+M.guard_cooldown = 8
+M.guard_ratio = 0.3
+M.guard_limit = 60
+
+local ordinary_burn = { 19, 31, 36, 39, 45, 54, 69, 95 }
+M.modes = {
+    normal = { damage = 47, fuel = 24, stacks = 1, duration = 4, vulnerability = 0.015, burn = ordinary_burn },
+    lunar = { damage = 47 * 0.6, fuel = 48, stacks = 1, duration = 4, vulnerability = 0.015, burn = ordinary_burn },
+    shadow = {
+        damage = 47,
+        fuel = 24,
+        stacks = 2,
+        duration = 6,
+        vulnerability = 0.02,
+        burn = { 15, 26, 30, 33, 37, 45, 58, 79 },
+    },
+}
+return M

@@ -31,6 +31,7 @@ function M.Best(player, family)
             and profile.family == family
             and item:IsValid()
             and not item:HasTag("broken")
+            and (item.prefab ~= "lighter" or player.prefab == "willow")
             and (family ~= "marsh" or M.HasWaterproofness(item))
             and (best == nil or profile.quality > best.quality)
         then

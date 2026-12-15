@@ -55,6 +55,19 @@ local function source(attacker, weapon)
     end
     return valid(current) and current or nil
 end
+function M.WithHealthSource(target, attacker, item, fn, ...)
+    if target._rf_boss_installed ~= true then
+        return fn(...)
+    end
+    scopes[#scopes + 1] = { boss = target, attacker = attacker, item = successor(item) }
+    local results = pack(pcall(fn, ...))
+    scopes[#scopes] = nil
+    if not results[1] then
+        error(results[2], 0)
+    end
+    return unpack(results, 2, results.n)
+end
+
 local function award(s, total)
     for item, damage in pairs(s.damage) do
         if M.CountsForHistory(damage, total) then

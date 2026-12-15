@@ -18,6 +18,7 @@ local Cosmetics = G.require("randomforge/presentation/cosmetics")
 local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
 local WreathRules = G.require("randomforge/equipment/wreath_rules")
 local Wreath = G.require("randomforge/equipment/wraith_wreath")
+local Lighter = G.require("randomforge/equipment/willow_lighter")
 local BossHistory = G.require("randomforge/history/boss_history")
 AddPrefabPostInit("world", BossHistory.InstallWorld)
 local BossCatalog = G.require("randomforge/history/boss_catalog")
@@ -32,6 +33,7 @@ local MeteorRefine = G.require("randomforge/refinement/meteor_refinement")
 local RegisterRefinementActions = G.require("randomforge/refinement/register_actions")
 
 PrefabFiles = { "rf_item_state", "rf_ultimate_fx", "rf_history_state", "rf_display_state", Reforge.prefab }
+PrefabFiles[#PrefabFiles + 1] = "rf_lighter_fx"
 if not G.TheNet:IsDedicated() then
     Assets = {
         Asset("ATLAS", "images/rf_slot_dots.xml"),
@@ -175,6 +177,11 @@ end)
 
 local workshop_equipment = G.KnownModIndex and WorkshopEquipment.Register(G.KnownModIndex:GetModsToLoad()) or {}
 WorkshopEquipment.InstallExpansion(workshop_equipment, AddComponentPostInit)
+AddPrefabPostInit("bernie_big", function(inst)
+    if G.TheWorld.ismastersim then
+        Lighter.InstallBernie(inst)
+    end
+end)
 AddPrefabPostInit("abigail", function(inst)
     if G.TheWorld.ismastersim then
         Wreath.InstallAbigail(inst)
@@ -199,6 +206,9 @@ for prefab in G.pairs(Rules.supported) do
             end
             inst:AddComponent("rf_identity")
             inst:AddComponent("rf_history")
+            if inst.prefab == "lighter" then
+                Lighter.InstallItem(inst)
+            end
             BossHistory.InstallWeapon(inst)
             if workshop_equipment[inst.prefab] then
                 WorkshopEquipment.Install(inst)
@@ -221,7 +231,11 @@ for prefab in G.pairs(Rules.supported) do
             end
             Upgrade.OnSpawn(inst)
             Upgrade.Install(inst)
-            if not workshop_equipment[inst.prefab] and not Rules.upgrade_only[inst.prefab] then
+            if
+                not workshop_equipment[inst.prefab]
+                and not Rules.upgrade_only[inst.prefab]
+                and inst.prefab ~= "lighter"
+            then
                 Terminal.Prepare(inst)
             end
         end
@@ -236,6 +250,9 @@ AddPlayerPostInit(function(player)
     Cosmetics.InstallPlayer(player)
     MeteorRefine.InstallPlayer(player)
     Wreath.InstallPlayer(player)
+    if player.prefab == "willow" then
+        Lighter.InstallPlayer(player)
+    end
     if player.prefab == "wanda" then
         player:AddComponent("rf_borrowed_time")
     end

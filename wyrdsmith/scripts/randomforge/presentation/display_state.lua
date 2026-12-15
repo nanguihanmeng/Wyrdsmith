@@ -50,11 +50,11 @@ local function read_damage(item, owner)
     end
     -- This is the same getter used by the combat path. It must not attack and
     -- its return value must not be rescaled or rounded here.
-    local ok, value = pcall(weapon.GetDamage, weapon, owner, nil)
+    local ok, value, special = pcall(weapon.GetDamage, weapon, owner, nil)
     if not ok or not finite(value) or value < 0 then
         return nil
     end
-    return value
+    return value, ok and special or nil
 end
 
 local function read_absorption(item)
@@ -104,10 +104,13 @@ local function pack_values(damage, absorption, planar, planar_damage)
 end
 
 function M.Sample(player, item)
-    local damage = read_damage(item, player)
+    local damage, special = read_damage(item, player)
     local absorption = read_absorption(item)
     local planar = read_planar(item, "planardefense", "GetDefense")
     local planar_damage = read_planar(item, "planardamage", "GetDamage")
+    if item.prefab == "lighter" and special ~= nil and (special.planar or 0) > 0 then
+        planar_damage = special.planar
+    end
     local defense = item.components and item.components.planardefense
     local identity = item.components and item.components.rf_identity
     local unscaled_defense = 0

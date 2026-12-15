@@ -6,6 +6,7 @@ local Traits = require("randomforge/equipment/traits")
 local CoverageEffect = require("randomforge/equipment/coverage_effect")
 local WreathRules = require("randomforge/equipment/wreath_rules")
 local Wreath = require("randomforge/equipment/wraith_wreath")
+local Lighter = require("randomforge/equipment/willow_lighter")
 local MeteorRefine = require("randomforge/refinement/slot_rules")
 
 local Identity = Class(function(self, inst)
@@ -160,6 +161,10 @@ function Identity:Apply()
             then
                 return damage, special
             end
+            if self.inst.prefab == "lighter" then
+                local attacker, target = ...
+                return Lighter.GetDamage(self.inst, effect.record, attacker, target, damage, special)
+            end
             local factor = effect.factor * MeteorRefine.DamageMultiplier(MeteorRefine.Find(effect.record, "mosaic"))
             if factor == 1 then
                 return damage, special
@@ -175,7 +180,7 @@ function Identity:Apply()
     return Durability.Apply(self)
         and Traits.Apply(self)
         and CoverageEffect.Apply(self)
-        and PlanarEffect.Apply(self, planar_factor)
+        and (self.inst.prefab == "lighter" or PlanarEffect.Apply(self, planar_factor))
 end
 
 function Identity:Publish()
