@@ -244,6 +244,37 @@ local function restore(item, record)
     return true
 end
 
+local function restore_original(identity, before, condition, wear, identity_changed)
+    local item = identity.inst
+    identity.record = before
+    local effects_restored = true
+    if identity_changed then
+        local applied, result = pcall(identity.Apply, identity)
+        effects_restored = applied and result == true
+        if not effects_restored and Durability.HasReforgeGrowth(item.prefab) and not Durability.Apply(identity) then
+            return false, "previous durability unavailable"
+        end
+    end
+    local components = item.components
+    if condition ~= components.armor and condition ~= components.finiteuses and condition ~= components.fueled then
+        return false, "original wear component unavailable"
+    end
+    if condition:GetPercent() ~= wear.percent then
+        condition:SetPercent(wear.percent)
+    end
+    if components.forgerepairable ~= nil then
+        components.forgerepairable:SetRepairable(wear.repairable)
+    end
+    if
+        not item:IsValid()
+        or math.abs(condition:GetPercent() - wear.percent) > 0.000001
+        or item:HasTag("broken") ~= wear.is_broken
+    then
+        return false, "original wear or broken state could not be restored"
+    end
+    return effects_restored, "previous equipment effects could not be reapplied"
+end
+
 function M.Restore(action)
     if not TheWorld.ismastersim then
         return false
@@ -295,6 +326,7 @@ function M.Restore(action)
     end
 
     local reserved, product, wear = {}
+    local identity_changed = false
     local position = player:GetPosition()
     if not TheWorld.Map:IsPassableAtPoint(position:Get()) then
         position = station:GetPosition()
@@ -338,15 +370,26 @@ function M.Restore(action)
         then
             return false
         end
-        wear = condition:GetPercent()
+        local forge = input.components.forgerepairable
+        wear = {
+            percent = condition:GetPercent(),
+            is_broken = input:HasTag("broken"),
+            repairable = forge ~= nil and forge.repairable or false,
+        }
+        -- Native and compatibility callbacks must succeed before any reforge growth is applied.
+        if
+            not Equipment.Restore(input, profile, player)
+            or not can_commit()
+            or identity.record ~= before
+            or Equipment.Component(input, profile) ~= condition
+        then
+            return false
+        end
         local advanced = identity:GetIdentity()
         Durability.AdvanceReforge(advanced, input.prefab)
         identity.record = advanced
-        if not identity:Apply() or not Equipment.Restore(input, profile, player) then
-            return false
-        end
-        identity:Publish()
-        return true
+        identity_changed = true
+        return identity:Apply()
     end)
     if ok and success then
         if remnant then
@@ -355,18 +398,18 @@ function M.Restore(action)
         for _, unit in ipairs(reserved) do
             unit:Remove()
         end
+        if identity then
+            local published, reason = pcall(identity.Publish, identity)
+            if not published then
+                print("[RandomForge] reforge publication: " .. tostring(reason))
+            end
+        end
     else
         if wear ~= nil and input:IsValid() then
-            local rolled_back, reason = pcall(function()
-                identity.record = before
-                identity:Apply()
-                if condition:GetPercent() ~= wear then
-                    condition:SetPercent(wear)
-                end
-                identity:Publish()
-            end)
-            if not rolled_back then
-                print("[RandomForge] reforge rollback: " .. tostring(reason))
+            local restored, restored_state, reason =
+                pcall(restore_original, identity, before, condition, wear, identity_changed)
+            if not restored or not restored_state then
+                print("[RandomForge] reforge rollback: " .. tostring(restored and reason or restored_state))
             end
         end
         if product ~= nil and product:IsValid() then
