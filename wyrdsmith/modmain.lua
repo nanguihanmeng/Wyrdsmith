@@ -32,7 +32,12 @@ local RegisterRefinementActions = G.require("randomforge/refinement/register_act
 
 PrefabFiles = { "rf_item_state", "rf_ultimate_fx", "rf_history_state", "rf_display_state", Reforge.prefab }
 if not G.TheNet:IsDedicated() then
-    Assets = { Asset("ATLAS", "images/rf_slot_dots.xml"), Asset("IMAGE", "images/rf_slot_dots.tex") }
+    Assets = {
+        Asset("ATLAS", "images/rf_slot_dots.xml"),
+        Asset("IMAGE", "images/rf_slot_dots.tex"),
+        Asset("ATLAS", "images/rf_borrowed_time_clock.xml"),
+        Asset("IMAGE", "images/rf_borrowed_time_clock.tex"),
+    }
 end
 if
     G.ACTIONS ~= nil
@@ -69,6 +74,42 @@ RegisterRefinementActions(G, Reforge, MeteorRefine, {
     GetClientModRPC = GetClientModRPC,
     GetModRPC = GetModRPC,
 })
+AddPrefabPostInit("player_classified", function(inst)
+    inst.rf_borrowed_window = G.net_byte(inst.GUID, "rf_borrowed_time.window", "rf_borrowed_time_windowdirty")
+    if not G.TheWorld.ismastersim then
+        inst:ListenForEvent("rf_borrowed_time_windowdirty", function(classified)
+            local owner = classified.entity:GetParent()
+            if owner ~= nil and owner == G.ThePlayer then
+                owner:PushEvent("rf_borrowed_time_windowdirty")
+            end
+        end)
+    end
+end)
+for _, prefab in G.ipairs({ "pocketwatch_warp", "pocketwatch_heal" }) do
+    AddPrefabPostInit(prefab, function(inst)
+        if not G.TheWorld.ismastersim then
+            return
+        end
+        local watch = inst.components.pocketwatch
+        local cast = watch.CastSpell
+        watch.CastSpell = function(component, doer, ...)
+            local protection = doer ~= nil and doer.components.rf_borrowed_time or nil
+            if protection ~= nil then
+                protection:ExpireDue()
+            end
+            local success, reason = cast(component, doer, ...)
+            if success and protection ~= nil then
+                if inst.prefab == "pocketwatch_heal" then
+                    protection:ResolveWatch(true)
+                elseif doer.sg ~= nil then
+                    -- The post-warp state emits this destination on landing. A successful cast alone is not enough.
+                    protection.backstep = doer.sg.statemem.warpback
+                end
+            end
+            return success, reason
+        end
+    end)
+end
 if type(AddRecipe2) == "function" then
     Terminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS)
     AddPrefabPostInit("vault_refiner_pedestal", function(inst)
@@ -173,6 +214,9 @@ AddPlayerPostInit(function(player)
     Cosmetics.InstallPlayer(player)
     MeteorRefine.InstallPlayer(player)
     Wreath.InstallPlayer(player)
+    if player.prefab == "wanda" then
+        player:AddComponent("rf_borrowed_time")
+    end
     if player.components.health ~= nil and player.components.inventory ~= nil then
         player:AddComponent("rf_vitality")
     end
@@ -203,6 +247,7 @@ if not G.TheNet:IsDedicated() then
         end)
     end
     local NativeHover = G.require("randomforge/presentation/native_hover")
+    AddClassPostConstruct("widgets/controls", G.require("randomforge/presentation/borrowed_time_hud"))
     AddClassPostConstruct("components/builder_replica", Terminal.InstallReplica)
     AddClassPostConstruct("widgets/redux/craftingmenu_ingredients", Terminal.InstallIngredientWidget)
     AddClassPostConstruct("widgets/itemtile", G.require("randomforge/presentation/item_tile"))
