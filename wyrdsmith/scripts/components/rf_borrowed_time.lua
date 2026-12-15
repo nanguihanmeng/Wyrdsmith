@@ -31,6 +31,7 @@ local BorrowedTime = Class(function(self, inst)
 
     local oldager = inst.components.oldager
     local on_take_damage = oldager.OnTakeDamage
+    -- At this point native combat has already applied armor and damage defenses.
     oldager.OnTakeDamage = function(component, amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)
         if amount < 0 and afflicter ~= nil and self.attacker == afflicter and not component._taking_time_damage then
             self.attacker = nil
@@ -48,9 +49,6 @@ local BorrowedTime = Class(function(self, inst)
     inst:ListenForEvent("death", function()
         self:EndWindow(false)
     end)
-    inst:DoPeriodicTask(0.25, function()
-        self:Publish()
-    end, 0)
 end)
 
 local function remaining(deadline)
@@ -99,6 +97,10 @@ function BorrowedTime:EndWindow(release)
         self.expiry:Cancel()
         self.expiry = nil
     end
+    if self.window_sync ~= nil then
+        self.window_sync:Cancel()
+        self.window_sync = nil
+    end
     if release and deferred > 0 and not self.inst.components.health:IsDead() then
         self.inst.components.oldager:OnTakeDamage(-deferred / TUNING.OLDAGE_HEALTH_SCALE, false, "rf_borrowed_time")
     end
@@ -111,6 +113,9 @@ function BorrowedTime:ScheduleExpiry(duration)
         self.expiry = nil
         self:EndWindow(true)
     end)
+    self.window_sync = self.inst:DoPeriodicTask(0.25, function()
+        self:Publish()
+    end, 0)
 end
 
 function BorrowedTime:ExpireDue()

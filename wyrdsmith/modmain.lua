@@ -102,6 +102,7 @@ for _, prefab in G.ipairs({ "pocketwatch_warp", "pocketwatch_heal" }) do
                 if inst.prefab == "pocketwatch_heal" then
                     protection:ResolveWatch(true)
                 elseif doer.sg ~= nil then
+                    -- The post-warp state emits this destination on landing. A successful cast alone is not enough.
                     protection.backstep = doer.sg.statemem.warpback
                 end
             end
