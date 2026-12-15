@@ -12,6 +12,7 @@
 
 - [`wyrdsmith/modmain.lua`](wyrdsmith/modmain.lua) 是引擎注册与玩法导航入口。[`wyrdsmith/modinfo.lua`](wyrdsmith/modinfo.lua) 声明游戏内的唯一版本号。
 - 模块按制作、装备、陨石、精炼、履历、表现和兼容组织。日常贡献以 `develop` 为目标，`main` 保存正式源码。提交前请阅读 [贡献指南](CONTRIBUTING.md)。
+- 从 [玩法入口与运行约定](ARCHITECTURE.md) 查找各玩法代码、资源和本地检查命令。
 
 ## 许可与资源
 
