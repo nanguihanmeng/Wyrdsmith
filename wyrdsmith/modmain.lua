@@ -27,7 +27,7 @@ local Terminal = G.require("randomforge/crafting/terminal_forge")
 local Reforge = G.require("randomforge/refinement/reforge")
 local WorkshopEquipment = G.require("randomforge/compat/workshop_equipment")
 local Meteor = G.require("randomforge/meteors/registration")
-local MeteorSurvey = G.require("randomforge/meteors/survey")
+local InstallMeteorSurvey = G.require("randomforge/meteors/survey_actions")
 local MeteorRefine = G.require("randomforge/refinement/meteor_refinement")
 local RegisterRefinementActions = G.require("randomforge/refinement/register_actions")
 
@@ -56,7 +56,7 @@ then
         GetShardModRPC = GetShardModRPC,
         SendModRPCToShard = SendModRPCToShard,
     })
-    MeteorSurvey.Install({
+    InstallMeteorSurvey({
         AddAction = AddAction,
         AddComponentAction = AddComponentAction,
         AddStategraphActionHandler = AddStategraphActionHandler,
@@ -72,11 +72,9 @@ then
     })
     if not G.TheNet:IsDedicated() then
         AddClassPostConstruct("screens/mapscreen", G.require("randomforge/presentation/meteor_survey_map").Attach)
+        Assets[#Assets + 1] = Asset("ATLAS", "images/rf_meteor_map_marker.xml")
+        Assets[#Assets + 1] = Asset("IMAGE", "images/rf_meteor_map_marker.tex")
     end
-end
-if not G.TheNet:IsDedicated() then
-    Assets[#Assets + 1] = Asset("ATLAS", "images/rf_meteor_map_marker.xml")
-    Assets[#Assets + 1] = Asset("IMAGE", "images/rf_meteor_map_marker.tex")
 end
 
 RegisterRefinementActions(G, Reforge, MeteorRefine, {

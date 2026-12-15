@@ -1,6 +1,4 @@
-local Receipt = Class(function(self, inst)
-    self.inst = inst
-end)
+local Receipt = Class(function() end)
 
 function Receipt:Record(snapshot)
     self.snapshot = { shard = snapshot.shard, sea = snapshot.sea, rows = snapshot.rows }
