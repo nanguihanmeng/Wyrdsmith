@@ -1,5 +1,5 @@
 -- ============================================================================
--- P7-02 crafted-exclusive-traits-1.0  (PROPOSAL -- not integrated)
+-- P7-02 crafted-exclusive-traits-1.0
 --
 -- Pure parameter module for the two approved P7 exclusive traits. No engine
 -- globals, no RNG, no strength factor. Quality (q) is the only input.
@@ -10,12 +10,8 @@
 -- Quality index is 1..8 (粗糙..逆天) matching randomforge/equipment/quality_rules.lua M.qualities.
 -- Values are the approved P7-01 table, transcribed verbatim; they are not fit.
 --
--- Production integration places this file at randomforge/equipment/trait_rules.lua. The
--- single authority for the *marker string* is the produced record's
--- versions.exclusive_traits, which Rules.ValidateRecord compares against
--- randomforge/equipment/quality_rules.M.exclusive_version. M.version here MUST stay equal to that
--- value; the standalone test asserts the equality, and CanApply re-checks the
--- marker against the record before enabling anything.
+-- Keep M.version in sync with the versions.exclusive_traits marker accepted by
+-- quality_rules. The contributor checks verify this save contract.
 -- ============================================================================
 local M = {}
 

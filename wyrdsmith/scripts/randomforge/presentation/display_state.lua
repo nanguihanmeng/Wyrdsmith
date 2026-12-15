@@ -374,21 +374,16 @@ function M.Request(item)
         if served then
             M._client_item = item
             M._client_time = t
-            M._client_pending = nil
         end
         return served
     end
 
-    -- A target change inside the 0.5s window is throttled, but the next tick
-    -- after the window is allowed to retry it once. The UI calls Request every
-    -- frame, so this is a bounded retry rather than an unbounded RPC loop.
+    -- The UI calls Request again while hovered. Skip requests inside the cooldown.
     if finite(M._client_time) and t - M._client_time < 0.5 then
-        M._client_pending = item
         return false
     end
     M._client_item = item
     M._client_time = t
-    M._client_pending = nil
     send_server("request", item)
     return true
 end
@@ -452,7 +447,6 @@ function M.Reset()
     M._local = nil
     M._client_item = nil
     M._client_time = nil
-    M._client_pending = nil
     M._client_player = nil
     M._client_world = nil
 end

@@ -391,12 +391,10 @@ function M.Activate(g, density)
                 weapon_tick(g)
             end)
         else
-            g.orb = make_orb(g.owner, g.anchor, p.orb_scale, 0.62)
             g.points = {}
             for i = 1, (p.points or 6) do
                 g.points[i] = make_point(g.owner, g.anchor, p.point_scale)
             end
-            g.orb:Hide()
             g.task = g.driver:DoPeriodicTask(FRAME * 3, function()
                 armor_tick(g)
             end)
