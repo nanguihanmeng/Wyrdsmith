@@ -46,6 +46,33 @@ function M.CanOpen(player, station)
         and player:IsNear(station, TUNING.RESEARCH_MACHINE_DIST)
 end
 
+local function deliver(inventory, item, position)
+    local ok, reason = pcall(inventory.GiveItem, inventory, item, nil, position)
+    if item:IsValid() and not item.components.inventoryitem:IsHeld() and item:IsInLimbo() then
+        item:ReturnToScene()
+        item.Transform:SetPosition(position:Get())
+    end
+    if not ok then
+        print("[RandomForge] refinement inventory delivery: " .. tostring(reason))
+    end
+end
+
+local function transact(player, operation, rollback)
+    player._rf_meteor_refining = true
+    local ok, result = pcall(operation)
+    if not ok or not result then
+        local restored, reason = pcall(rollback)
+        if not restored then
+            print("[RandomForge] refinement rollback: " .. tostring(reason))
+        end
+    end
+    player._rf_meteor_refining = nil
+    if not ok then
+        print("[RandomForge] refinement transaction: " .. tostring(result))
+    end
+    return ok and result == true
+end
+
 function M.Hammer(player, station, item, ore, expected, slot)
     if not TheWorld.ismastersim or not M.CanOpen(player, station) or player._rf_meteor_refining then
         return false
@@ -93,46 +120,55 @@ function M.Hammer(player, station, item, ore, expected, slot)
         end
     end
 
-    player._rf_meteor_refining = true
-    local unit = inventory:RemoveItem(ore, false)
-    if
-        unit == nil
-        or not unit:IsValid()
-        or unit.components.inventoryitem:IsHeld()
-        or Record(item) ~= record
-        or not Owned(item, inventory)
-        or not M.CanOpen(player, station)
-    then
-        player._rf_meteor_refining = nil
-        if unit ~= nil and unit:IsValid() and not unit.components.inventoryitem:IsHeld() then
-            inventory:GiveItem(unit)
-        end
-        return false
-    end
+    local unit, changed, publishing
+    local position = player:GetPosition()
     local previous = record[field]
-    record[field] = code
     local identity = item.components.rf_identity
     local planar_factor = Rules.PlanarMultiplier(record.quality, record.strength)
-    local function apply_and_publish()
-        assert(PlanarEffect.Apply(identity, planar_factor), "planar refinement component unavailable")
+    return transact(player, function()
+        unit = inventory:RemoveItem(ore, false)
+        if
+            unit == nil
+            or not unit:IsValid()
+            or unit.components.inventoryitem:IsHeld()
+            or Record(item) ~= record
+            or not Owned(item, inventory)
+            or not M.CanOpen(player, station)
+            or item:HasTag("broken")
+            or record[field] ~= previous
+        then
+            return false
+        end
+        record[field], changed = code, true
+        if not PlanarEffect.Apply(identity, planar_factor) then
+            return false
+        end
+        publishing = true
         identity:Publish()
-    end
-    local published, reason = pcall(apply_and_publish)
-    if published then
         unit:Remove()
-    else
-        record[field] = previous
-        pcall(apply_and_publish)
-        inventory:GiveItem(unit)
-        print("[RandomForge] meteor refinement: " .. tostring(reason))
-    end
-    player._rf_meteor_refining = nil
-    return published
+        return true
+    end, function()
+        if changed then
+            record[field] = previous
+            local restored, applied = pcall(PlanarEffect.Apply, identity, planar_factor)
+            if not restored or not applied then
+                print("[RandomForge] refinement effects could not be restored: " .. tostring(applied))
+            elseif publishing then
+                local published, reason = pcall(identity.Publish, identity)
+                if not published then
+                    print("[RandomForge] refinement rollback publication: " .. tostring(reason))
+                end
+            end
+        end
+        if unit ~= nil and unit:IsValid() and not unit.components.inventoryitem:IsHeld() then
+            deliver(inventory, unit, position)
+        end
+    end)
 end
 
 function M.CraftCrystal(player, station, slot)
     local recipe = RefineRules.recipes[slot]
-    if recipe == nil or not M.CanOpen(player, station) or player._rf_meteor_refining then
+    if not TheWorld.ismastersim or recipe == nil or not M.CanOpen(player, station) or player._rf_meteor_refining then
         return false
     end
     local inventory = player.components.inventory
@@ -161,13 +197,14 @@ function M.CraftCrystal(player, station, slot)
     if needed[1] > 0 or needed[2] > 0 then
         return false
     end
-    player._rf_meteor_refining = true
     local reserved, product = {}
-    local ok, success = pcall(function()
+    local position = player:GetPosition()
+    return transact(player, function()
         product = SpawnPrefab(recipe[3])
         if product == nil then
             return false
         end
+        product.Transform:SetPosition(position:Get())
         for _, row in ipairs(plan) do
             local ore = row[1]
             for _ = 1, row[2] do
@@ -185,29 +222,22 @@ function M.CraftCrystal(player, station, slot)
                 reserved[#reserved + 1] = unit
             end
         end
-        return M.CanOpen(player, station)
-    end)
-    if ok and success then
-        local delivered, reason = pcall(inventory.GiveItem, inventory, product, nil, player:GetPosition())
-        if not delivered then
-            print("[RandomForge] crystal delivery: " .. tostring(reason))
+        if not M.CanOpen(player, station) then
+            return false
         end
-        if product:IsValid() and not product.components.inventoryitem:IsHeld() then
-            product.Transform:SetPosition(player.Transform:GetWorldPosition())
-        end
+        deliver(inventory, product, position)
         for _, item in ipairs(reserved) do
             item:Remove()
         end
-    else
+        return true
+    end, function()
         if product ~= nil then
             product:Remove()
         end
         for _, item in ipairs(reserved) do
-            inventory:GiveItem(item, nil, player:GetPosition())
+            deliver(inventory, item, position)
         end
-    end
-    player._rf_meteor_refining = nil
-    return ok and success
+    end)
 end
 
 local function Splash(player, center, x, y, z, damage, profile)
