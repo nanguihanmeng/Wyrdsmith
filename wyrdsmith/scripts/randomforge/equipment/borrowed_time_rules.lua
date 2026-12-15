@@ -1,0 +1,8 @@
+return {
+    prefab = "pocketwatch_weapon",
+    trigger_age = 77,
+    cooldown = 40,
+    heal_refund = 8,
+    capacity = { 4, 5, 6, 7, 9, 12, 16, 24 },
+    window = { 2.5, 3, 3, 3.5, 3.5, 4, 5, 6 },
+}

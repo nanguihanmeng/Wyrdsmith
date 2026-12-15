@@ -9,6 +9,7 @@ local Rules = require("randomforge/equipment/quality_rules")
 local Special = require("randomforge/equipment/coverage_special_rules")
 local Extended = require("randomforge/equipment/coverage_extended_rules")
 local WreathRules = require("randomforge/equipment/wreath_rules")
+local BorrowedTimeRules = require("randomforge/equipment/borrowed_time_rules")
 local Catalog = require("randomforge/history/boss_catalog")
 local Language = require("randomforge/language")
 local text_for = Language.Text
@@ -91,6 +92,19 @@ end
 -- Quality-only trait sentence. Reused from the historical text tooltip; it
 -- never adds a second strength multiplier and never invents a trait.
 function M.Feature(q, prefab, code)
+    if prefab == BorrowedTimeRules.prefab then
+        local economy = code ~= nil and code >= 9 and code <= 15 and Special.Economy(q) or 0
+        local fuel = M.FormatNumber(economy * 100, 1) .. "%"
+        return string.format(
+            text_for(
+                "借来的时间\n攻击燃料消耗减少 %s\n濒危时最多暂缓 %g 年老化 · %g 秒",
+                "Borrowed Time\nAttack Fuel Saved %s\nWhen in peril, defer up to %g years of aging for %g s"
+            ),
+            fuel,
+            BorrowedTimeRules.capacity[q],
+            BorrowedTimeRules.window[q]
+        )
+    end
     local workshop = require("randomforge/compat/workshop_specials").Describe(prefab, q)
     if workshop then
         return workshop
@@ -116,7 +130,6 @@ function M.Feature(q, prefab, code)
         lifesteal_echo = "吸血回复 +" .. percent(b),
         range_extend = string.format("攻击与命中距离 +%g", l),
         wet_electric = "湿目标电击系数 +" .. percent(b),
-        fuel_thrift = "攻击燃料消耗 -" .. percent(e),
         attack_wear_thrift = "成长后战斗磨损 -" .. percent(e),
         spell_wear_thrift = "施法磨损 -" .. percent(e),
         conditional_wear_thrift = "对原生加伤目标攻击磨损 -" .. percent(e),
