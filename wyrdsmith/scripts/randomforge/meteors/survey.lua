@@ -125,28 +125,38 @@ function M.Query(player, dial, eye, id, send, ask_shard)
     if not TheWorld.ismastersim or type(id) ~= "number" or id < 1 or id ~= math.floor(id) or id >= 2 ^ 31 then
         return
     end
-    if player._rf_meteor_survey_id ~= nil and id <= player._rf_meteor_survey_id then
+    local previous = player._rf_meteor_survey
+    if previous ~= nil and id <= previous.id then
+        if id == previous.id and previous.status ~= nil then
+            send(previous.status, previous.data)
+        end
         return
     end
-    player._rf_meteor_survey_id = id
+    local transaction = { id = id }
+    player._rf_meteor_survey = transaction
+    local function finish(status, data)
+        -- Keep the receipt even after the submitted Moonlens entity has been removed.
+        transaction.status, transaction.data = status, data
+        send(status, data)
+    end
     if not M.CanUse(player, dial) or not owned_eye(player, eye) then
-        send("invalid")
+        finish("invalid")
         return
     end
     if TheWorld.components.rf_meteor_scheduler ~= nil then
-        pay(player, dial, eye, M.Snapshot(TheWorld), send)
+        pay(player, dial, eye, M.Snapshot(TheWorld), finish)
         return
     end
     local master = tostring(SHARDID.MASTER)
     if not Shard_IsWorldAvailable(master) or tostring(TheShard:GetShardId()) == master then
-        send("unavailable")
+        finish("unavailable")
         return
     end
     next_shard_ticket = next_shard_ticket + 1
     local ticket = next_shard_ticket
     local function complete(data)
-        if player:IsValid() and player._rf_meteor_survey_id == id then
-            pay(player, dial, eye, data, send)
+        if player:IsValid() and player._rf_meteor_survey == transaction then
+            pay(player, dial, eye, data, finish)
         end
     end
     local timeout = TheWorld:DoTaskInTime(TIMEOUT, function()
@@ -158,24 +168,31 @@ function M.Query(player, dial, eye, id, send, ask_shard)
 end
 
 function M.Install(api)
-    local selected_request = 0
-    local request_player, request_world
+    local next_request_id = 0
+    local request
+    local function current_request()
+        if request ~= nil and (request.world ~= TheWorld or request.player ~= ThePlayer) then
+            request = nil
+        end
+        return request
+    end
     local function receive_result(id, status, data)
-        if id ~= selected_request or request_world ~= TheWorld or request_player ~= ThePlayer then
+        local current = current_request()
+        if current == nil or id ~= current.id then
             return
         end
+        request = nil
         if status == "ok" then
             require("randomforge/presentation/meteor_survey_map").Store(data)
         end
-        local screen = TheFrontEnd ~= nil and TheFrontEnd:GetActiveScreen() or nil
-        if screen ~= nil and screen.name == "RFMeteorSurvey" then
+        local screen = current.screen
+        if screen ~= nil and screen.inst:IsValid() then
             screen:Result(id, status, data)
         end
     end
     local function serve(player, dial, eye, id)
-        if type(dial) ~= "table" or Ents[dial.GUID] ~= dial or type(eye) ~= "table" or Ents[eye.GUID] ~= eye then
-            return
-        end
+        dial = type(dial) == "table" and Ents[dial.GUID] == dial and dial or nil
+        eye = type(eye) == "table" and Ents[eye.GUID] == eye and eye or nil
         M.Query(player, dial, eye, id, function(status, data)
             if not TheNet:IsDedicated() and player == ThePlayer then
                 receive_result(id, status, data)
@@ -201,16 +218,32 @@ function M.Install(api)
             return
         end
         local Screen = require("screens/rf_meteor_survey")
-        TheFrontEnd:PushScreen(Screen(ThePlayer, function(screen, eye)
-            selected_request = selected_request + 1
-            request_player, request_world = ThePlayer, TheWorld
-            screen:WaitFor(selected_request)
-            if TheWorld.ismastersim then
-                serve(ThePlayer, dial, eye, selected_request)
-            else
-                api.SendModRPCToServer(api.GetModRPC(NS, "survey"), dial, eye, selected_request)
+        local screen = Screen(ThePlayer, function(window, eye)
+            local current = current_request()
+            if current == nil then
+                if eye == nil then
+                    return
+                end
+                next_request_id = next_request_id + 1
+                current = { id = next_request_id, player = ThePlayer, world = TheWorld, dial = dial, eye = eye }
+                request = current
             end
-        end))
+            current.screen = window
+            window:WaitFor(current.id)
+            local station = current.dial:IsValid() and current.dial or nil
+            local lens = current.eye:IsValid() and current.eye or nil
+            if TheWorld.ismastersim then
+                serve(ThePlayer, station, lens, current.id)
+            else
+                api.SendModRPCToServer(api.GetModRPC(NS, "survey"), station, lens, current.id)
+            end
+        end)
+        local pending_request = current_request()
+        if pending_request ~= nil then
+            pending_request.screen = screen
+            screen:WaitFor(pending_request.id, true)
+        end
+        TheFrontEnd:PushScreen(screen)
     end
     api.AddClientModRPCHandler(NS, "open", open)
     api.AddClientModRPCHandler(NS, "result", function(id, status, payload)

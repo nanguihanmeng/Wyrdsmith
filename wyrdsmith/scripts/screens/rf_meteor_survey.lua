@@ -50,7 +50,7 @@ local SurveyScreen = Class(Screen, function(self, player, submit)
     self.slot.picture = self.slot:AddChild(Image())
     self.slot.picture:SetClickable(false)
     self.pay = self.window:AddChild(Templates.StandardButton(function()
-        if self.pending == nil and self.selected ~= nil and self.selected:IsValid() then
+        if self.can_retry or (self.pending == nil and self.selected ~= nil and self.selected:IsValid()) then
             self.submit(self, self.selected)
         end
     end, TextFor("交付月眼并观测", "Offer Moonlens"), { 216, 58 }))
@@ -83,7 +83,7 @@ local SurveyScreen = Class(Screen, function(self, player, submit)
         self.inst:ListenForEvent(event, refresh, player)
     end
     self:RefreshEyes()
-    self:ShowResults(nil)
+    self:ShowResults(Map.Get())
 end)
 
 function SurveyScreen:RefreshEyes()
@@ -134,7 +134,11 @@ end
 
 function SurveyScreen:RefreshPayment()
     display_eye(self.slot.picture, self.selected)
-    if self.pending ~= nil then
+    self.pay:SetText(
+        self.can_retry and TextFor("重新接收观测结果", "Retry Survey")
+            or TextFor("交付月眼并观测", "Offer Moonlens")
+    )
+    if self.pending ~= nil and not self.can_retry then
         self.feedback:SetString(TextFor("正在观测……", "Surveying…"))
         self.close:Disable()
         self.open_map:Disable()
@@ -146,10 +150,10 @@ function SurveyScreen:RefreshPayment()
                 or TextFor("每次观测消耗一枚已镶宝石的月眼", "Each survey costs one socketed Moonlens")
         )
     end
-    if self.pending ~= nil or self.selected == nil then
-        self.pay:Disable()
-    else
+    if self.can_retry or (self.pending == nil and self.selected ~= nil) then
         self.pay:Enable()
+    else
+        self.pay:Disable()
     end
 end
 
@@ -169,14 +173,22 @@ function SurveyScreen:ShowResults(result)
     self.rows:SetString(table.concat(rows, "\n"))
 end
 
-function SurveyScreen:WaitFor(id)
+function SurveyScreen:WaitFor(id, can_retry)
     self.pending = id
-    self.message = nil
+    self.can_retry = can_retry
+    self.message = can_retry
+            and TextFor(
+                "结果尚未收到，重试不会重复扣除月眼",
+                "No result yet. Retrying will not consume another Moonlens."
+            )
+        or nil
     self:RefreshPayment()
-    self.timeout_task = self.inst:DoTaskInTime(8, function()
-        self.timeout_task = nil
-        self:Result(id, "unavailable")
-    end)
+    if not can_retry then
+        self.timeout_task = self.inst:DoTaskInTime(8, function()
+            self.timeout_task = nil
+            self:WaitFor(id, true)
+        end)
+    end
 end
 
 function SurveyScreen:Result(id, status, data)
@@ -184,6 +196,7 @@ function SurveyScreen:Result(id, status, data)
         return
     end
     self.pending = nil
+    self.can_retry = nil
     if self.timeout_task ~= nil then
         self.timeout_task:Cancel()
         self.timeout_task = nil
@@ -201,7 +214,7 @@ function SurveyScreen:Result(id, status, data)
 end
 
 function SurveyScreen:Close()
-    if self.pending == nil then
+    if self.pending == nil or self.can_retry then
         TheFrontEnd:PopScreen(self)
     end
 end
