@@ -270,7 +270,8 @@ function M.Restore(action)
     then
         return false
     end
-    local station = action.target
+    local target = action.target
+    local station = target
     if station == nil then
         station = M.FindStation(player)
         if station == nil then
@@ -278,6 +279,12 @@ function M.Restore(action)
         end
     elseif inventory:GetActiveItem() ~= input or not M.CanUseStation(player, station) then
         return false
+    end
+    local function can_commit()
+        return input:IsValid()
+            and holder:GetGrandOwner() == player
+            and (target == nil or inventory:GetActiveItem() == input)
+            and M.CanUseStation(player, station)
     end
     local before = identity and identity.record
     local cost = M.Cost(Durability.ReforgeCount(remnant and record.identity or before))
@@ -311,13 +318,15 @@ function M.Restore(action)
                 remaining = remaining - amount
             end
         end
-        if not M.CanUseStation(player, station) or not input:IsValid() or holder:GetGrandOwner() ~= player then
+        -- Removing an ingredient can trigger inventory callbacks that change the active item.
+        if not can_commit() then
             return false
         end
         if remnant then
             product = SpawnPrefab(record.prefab)
             return product ~= nil
                 and restore(product, record)
+                and can_commit()
                 and take(inventory, input, 1, reserved, false) == 1
                 and M.CanUseStation(player, station)
                 and deliver(inventory, product, position)
