@@ -55,33 +55,60 @@ return function(G, Reforge, MeteorRefine, api)
         and type(AddClientModRPCHandler) == "function"
     then
         local ns = "wyrdsmith_meteor_refine"
-        local function show_result(ok)
+        local next_request_id = 0
+        local function show_result(id, ok)
             local screen = G.TheFrontEnd ~= nil and G.TheFrontEnd:GetActiveScreen() or nil
             if screen ~= nil and screen.name == "RFMeteorRefine" then
-                screen:Result(ok)
+                screen:Result(id, ok)
             end
         end
         local function entity(value)
             return type(value) == "table" and G.Ents[value.GUID] == value
         end
-        local function reply(player, ok)
+        local function reply(player, id, ok)
             if not G.TheNet:IsDedicated() and player == G.ThePlayer then
-                show_result(ok)
+                show_result(id, ok)
             elseif player.userid ~= nil then
-                SendModRPCToClient(GetClientModRPC(ns, "result"), player.userid, ok)
+                SendModRPCToClient(GetClientModRPC(ns, "result"), player.userid, id, ok)
             end
         end
-        local function commit(player, station, item, ore, expected, slot)
-            reply(
-                player,
-                entity(station)
+        local function perform(player, id, operation)
+            if type(id) ~= "number" or id < 1 or id >= 2 ^ 31 or id ~= math.floor(id) then
+                return
+            end
+            local last = player._rf_refinement_request
+            if last ~= nil and id <= last.id then
+                if id == last.id and last.success ~= nil then
+                    reply(player, id, last.success)
+                end
+                return
+            end
+            local request = { id = id }
+            player._rf_refinement_request = request
+            local ok, success = pcall(operation)
+            if not ok then
+                print("[RandomForge] refinement request: " .. tostring(success))
+            end
+            request.success = ok and success == true
+            reply(player, id, request.success)
+        end
+        local function commit(player, station, item, ore, expected, slot, id)
+            perform(player, id, function()
+                return entity(station)
                     and entity(item)
                     and entity(ore)
                     and MeteorRefine.Hammer(player, station, item, ore, expected, slot)
-            )
+            end)
         end
-        local function craft(player, station, slot)
-            reply(player, entity(station) and MeteorRefine.CraftCrystal(player, station, slot))
+        local function craft(player, station, slot, id)
+            perform(player, id, function()
+                return entity(station) and MeteorRefine.CraftCrystal(player, station, slot)
+            end)
+        end
+        local function begin_request(screen)
+            next_request_id = next_request_id + 1
+            screen:WaitFor(next_request_id)
+            return next_request_id
         end
         local function open(station)
             if G.ThePlayer == nil or station == nil or not station:IsValid() or G.TheFrontEnd == nil then
@@ -92,17 +119,19 @@ return function(G, Reforge, MeteorRefine, api)
                 return
             end
             local screen = G.require("screens/rf_meteor_refine")
-            G.TheFrontEnd:PushScreen(screen(G.ThePlayer, station, function(target, item, ore, expected, slot)
+            G.TheFrontEnd:PushScreen(screen(G.ThePlayer, station, function(window, target, item, ore, expected, slot)
+                local id = begin_request(window)
                 if G.TheWorld.ismastersim then
-                    commit(G.ThePlayer, target, item, ore, expected, slot)
+                    commit(G.ThePlayer, target, item, ore, expected, slot, id)
                 else
-                    SendModRPCToServer(GetModRPC(ns, "hammer"), target, item, ore, expected, slot)
+                    SendModRPCToServer(GetModRPC(ns, "hammer"), target, item, ore, expected, slot, id)
                 end
-            end, function(target, slot)
+            end, function(window, target, slot)
+                local id = begin_request(window)
                 if G.TheWorld.ismastersim then
-                    craft(G.ThePlayer, target, slot)
+                    craft(G.ThePlayer, target, slot, id)
                 else
-                    SendModRPCToServer(GetModRPC(ns, "craft"), target, slot)
+                    SendModRPCToServer(GetModRPC(ns, "craft"), target, slot, id)
                 end
             end))
         end
