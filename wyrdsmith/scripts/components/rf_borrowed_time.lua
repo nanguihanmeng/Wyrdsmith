@@ -81,7 +81,7 @@ function BorrowedTime:Publish()
     if classified == nil or classified.rf_borrowed_window == nil then
         return
     end
-    local ticks_left = math.ceil(remaining(self.window_end) * 4)
+    local ticks_left = math.ceil(remaining(self.window_end) / Rules.sync_interval)
     if classified.rf_borrowed_window:value() ~= ticks_left then
         classified.rf_borrowed_window:set(ticks_left)
         if self.inst == ThePlayer then
@@ -113,7 +113,7 @@ function BorrowedTime:ScheduleExpiry(duration)
         self.expiry = nil
         self:EndWindow(true)
     end)
-    self.window_sync = self.inst:DoPeriodicTask(0.25, function()
+    self.window_sync = self.inst:DoPeriodicTask(Rules.sync_interval, function()
         self:Publish()
     end, 0)
 end

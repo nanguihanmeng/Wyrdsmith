@@ -1,3 +1,4 @@
+local Rules = require("randomforge/equipment/borrowed_time_rules")
 local clock_atlas = "images/rf_borrowed_time_clock.xml"
 local clock_texture = "rf_borrowed_time_clock.tex"
 local tick_sound = "dontstarve/HUD/WorldDeathTick"
@@ -29,7 +30,7 @@ return function(controls)
         if classified == nil or classified.rf_borrowed_window == nil or owner:HasTag("playerghost") then
             return 0
         end
-        return classified.rf_borrowed_window:value() / 4
+        return classified.rf_borrowed_window:value() * Rules.sync_interval
     end
 
     local function stop()
