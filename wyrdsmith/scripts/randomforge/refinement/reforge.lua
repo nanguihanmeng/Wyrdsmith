@@ -275,6 +275,28 @@ local function restore_original(identity, before, condition, wear, identity_chan
     return effects_restored, "previous equipment effects could not be reapplied"
 end
 
+-- Keep materials as inventory entities until the selected equipment has been restored.
+local function reserve_cost(inventory, cost, reserved, can_use_station)
+    for _, row in ipairs(cost) do
+        local prefab, remaining = row[1], row[2]
+        while remaining > 0 do
+            if not can_use_station() then
+                return false
+            end
+            local source, count = next(inventory:GetCraftingIngredient(prefab, remaining))
+            if source == nil or not source:IsValid() or count <= 0 or count > remaining then
+                return false
+            end
+            local amount = take(inventory, source, count, reserved, true)
+            if not amount then
+                return false
+            end
+            remaining = remaining - amount
+        end
+    end
+    return true
+end
+
 function M.Restore(action)
     if not TheWorld.ismastersim then
         return false
@@ -311,11 +333,14 @@ function M.Restore(action)
     elseif inventory:GetActiveItem() ~= input or not M.CanUseStation(player, station) then
         return false
     end
+    local function can_use_station()
+        return M.CanUseStation(player, station)
+    end
     local function can_commit()
         return input:IsValid()
             and holder:GetGrandOwner() == player
             and (target == nil or inventory:GetActiveItem() == input)
-            and M.CanUseStation(player, station)
+            and can_use_station()
     end
     local before = identity and identity.record
     local cost = M.Cost(Durability.ReforgeCount(remnant and record.identity or before))
@@ -333,25 +358,8 @@ function M.Restore(action)
     end
     player._rf_reforging, input._rf_reforging = true, true
     local ok, success = pcall(function()
-        for _, row in ipairs(cost) do
-            local remaining = row[2]
-            while remaining > 0 do
-                if not M.CanUseStation(player, station) then
-                    return false
-                end
-                local source, count = next(inventory:GetCraftingIngredient(row[1], remaining))
-                if source == nil or not source:IsValid() or count <= 0 or count > remaining then
-                    return false
-                end
-                local amount = take(inventory, source, count, reserved, true)
-                if not amount then
-                    return false
-                end
-                remaining = remaining - amount
-            end
-        end
         -- Removing an ingredient can trigger inventory callbacks that change the active item.
-        if not can_commit() then
+        if not reserve_cost(inventory, cost, reserved, can_use_station) or not can_commit() then
             return false
         end
         if remnant then
@@ -360,7 +368,7 @@ function M.Restore(action)
                 and restore(product, record)
                 and can_commit()
                 and take(inventory, input, 1, reserved, false) == 1
-                and M.CanUseStation(player, station)
+                and can_use_station()
                 and deliver(inventory, product, position)
         end
         if
