@@ -27,6 +27,7 @@ local Terminal = G.require("randomforge/crafting/terminal_forge")
 local Reforge = G.require("randomforge/refinement/reforge")
 local WorkshopEquipment = G.require("randomforge/compat/workshop_equipment")
 local Meteor = G.require("randomforge/meteors/registration")
+local InstallMeteorSurvey = G.require("randomforge/meteors/survey_actions")
 local MeteorRefine = G.require("randomforge/refinement/meteor_refinement")
 local RegisterRefinementActions = G.require("randomforge/refinement/register_actions")
 
@@ -60,7 +61,27 @@ then
         GetShardModRPC = GetShardModRPC,
         SendModRPCToShard = SendModRPCToShard,
     })
+    InstallMeteorSurvey({
+        AddAction = AddAction,
+        AddComponentAction = AddComponentAction,
+        AddStategraphActionHandler = AddStategraphActionHandler,
+        AddModRPCHandler = AddModRPCHandler,
+        AddClientModRPCHandler = AddClientModRPCHandler,
+        AddShardModRPCHandler = AddShardModRPCHandler,
+        GetModRPC = GetModRPC,
+        GetClientModRPC = GetClientModRPC,
+        GetShardModRPC = GetShardModRPC,
+        SendModRPCToServer = SendModRPCToServer,
+        SendModRPCToClient = SendModRPCToClient,
+        SendModRPCToShard = SendModRPCToShard,
+    })
+    if not G.TheNet:IsDedicated() then
+        AddClassPostConstruct("screens/mapscreen", G.require("randomforge/presentation/meteor_survey_map").Attach)
+        Assets[#Assets + 1] = Asset("ATLAS", "images/rf_meteor_map_marker.xml")
+        Assets[#Assets + 1] = Asset("IMAGE", "images/rf_meteor_map_marker.tex")
+    end
 end
+
 RegisterRefinementActions(G, Reforge, MeteorRefine, {
     AddAction = AddAction,
     RegisterInventoryItemAtlas = RegisterInventoryItemAtlas,
@@ -211,6 +232,7 @@ AddPlayerPostInit(function(player)
     if not G.TheWorld.ismastersim then
         return
     end
+    player:AddComponent("rf_meteor_survey_receipt")
     Cosmetics.InstallPlayer(player)
     MeteorRefine.InstallPlayer(player)
     Wreath.InstallPlayer(player)
