@@ -59,7 +59,7 @@ local function refresh(item, wearer)
     weapon:SetProjectile(is_lunar and projectile_prefab or nil)
     item.projectiledelay = is_lunar and FRAMES or nil
     if is_lunar then
-        weapon:SetRange(8, 10)
+        weapon:SetRange(Config.lunar_attack_range, Config.lunar_hit_range)
     else
         weapon:SetRange(data and Config.range[data.quality] or nil)
     end
@@ -127,6 +127,8 @@ local function install_attack(player)
             return
         end
         local affinity = shot ~= nil and "lunar" or State.Mode(player)
+        -- The initial Lunar attack delegates to the native launcher. Only the
+        -- validated projectile hit re-enters DoAttack with our shot attached.
         if data == nil or target == nil or not target:IsValid() or (affinity == "lunar" and shot == nil) then
             return original(self, target, item, projectile, ...)
         end
@@ -142,7 +144,10 @@ local function install_attack(player)
             point.y = math.max(point.y, target_point.y + 0.65)
             rotation = projectile.Transform:GetRotation()
         else
-            point, rotation = Effects.Contact(player, target, select(4, ...) or self.temppos)
+            -- Native DoAttack ends with stimuli, instancemult,
+            -- instrangeoverride, instpos. Only instpos anchors this effect.
+            local attack_origin = select(4, ...) or self.temppos
+            point, rotation = Effects.Contact(player, target, attack_origin)
         end
         local hit, valid_enemy = false, Burn.CanMark(player, target)
         local function capture(_, event)

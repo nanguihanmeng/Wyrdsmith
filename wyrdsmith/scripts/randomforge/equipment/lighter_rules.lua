@@ -7,6 +7,9 @@ M.range = { -0.10, 0, 0.10, 0.22, 0.40, 0.68, 1.15, 2.00 }
 M.max_stacks = 10
 M.empty_damage = 17
 M.planar = 6
+-- Native weapon attack and hit ranges for the Lunar projectile, in world units.
+M.lunar_attack_range = 8
+M.lunar_hit_range = 10
 M.lunar_targets = 2
 M.lunar_radius = 5
 M.lunar_splash = 0.5
