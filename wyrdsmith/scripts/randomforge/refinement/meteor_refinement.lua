@@ -305,7 +305,7 @@ local function InstallWeaponProc(player)
             or not target:IsValid()
             or player.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS) ~= weapon
             or not IsMelee(weapon)
-            or (weapon.prefab == "lighter" and player.prefab ~= "willow")
+            or (weapon.prefab == "lighter" and (player.prefab ~= "willow" or weapon:HasTag("fueldepleted")))
         then
             combo = nil
             return original(self, target, weapon, projectile, ...)
@@ -330,9 +330,16 @@ local function InstallWeaponProc(player)
                     combo == nil
                     or combo.weapon ~= weapon
                     or combo.target ~= target
+                    or combo.fuel_cycle ~= weapon._rf_lighter_fuel_cycle
                     or now - combo.start > RefineRules.Window
                 then
-                    combo = { weapon = weapon, target = target, start = now, hits = 0 }
+                    combo = {
+                        weapon = weapon,
+                        target = target,
+                        start = now,
+                        hits = 0,
+                        fuel_cycle = weapon._rf_lighter_fuel_cycle,
+                    }
                 end
                 combo.hits = combo.hits + 1
                 if combo.hits == RefineRules.Hits then

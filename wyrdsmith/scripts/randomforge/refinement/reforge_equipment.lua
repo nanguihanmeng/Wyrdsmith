@@ -13,6 +13,7 @@ local profiles = {
     armorwagpunk = "forge",
     wagpunkhat = "forge",
     pocketwatch_weapon = "fuel",
+    lighter = "fuel",
     armor_elepheetle = "legion",
     hat_elepheetle = "legion",
     shield_l_sand = "legion",

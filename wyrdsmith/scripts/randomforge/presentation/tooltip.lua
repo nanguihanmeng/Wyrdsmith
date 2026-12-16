@@ -10,6 +10,7 @@ local Special = require("randomforge/equipment/coverage_special_rules")
 local Extended = require("randomforge/equipment/coverage_extended_rules")
 local WreathRules = require("randomforge/equipment/wreath_rules")
 local BorrowedTimeRules = require("randomforge/equipment/borrowed_time_rules")
+local LighterRules = require("randomforge/equipment/lighter_rules")
 local Catalog = require("randomforge/history/boss_catalog")
 local Language = require("randomforge/language")
 local Reforge = require("randomforge/refinement/reforge")
@@ -234,10 +235,10 @@ end
 -- Build the expanded history block. status is the HistoryState.Read status:
 -- "known", "unknown" or "unavailable".  Unknown/partial records never claim
 -- "暂无": a partial record states "仅已记录" and an unavailable one says so.
-function M.HistoryLines(prefab, q, s, code, history, status)
+function M.HistoryLines(prefab, q, s, code, history, status, inactive)
     local titles = text_for(M.TITLES, english_titles)
     local lines = {}
-    local feature = M.Feature(q, prefab, code)
+    local feature = not inactive and M.Feature(q, prefab, code) or nil
     if feature ~= nil then
         lines[#lines + 1] = feature
     end
@@ -377,7 +378,11 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
     local is_weapon = adapter == "weapon" or adapter == "hybrid"
     local is_armor = adapter == "fixed_armor" or adapter == "hybrid"
 
-    if is_weapon then
+    local empty_lighter = item.prefab == "lighter" and item.HasTag ~= nil and item:HasTag("fueldepleted")
+    if empty_lighter then
+        lines[#lines + 1] = titles.power .. " " .. M.FormatDamage(LighterRules.empty_damage)
+        lines[#lines + 1] = text_for("燃料耗尽 · 强化停用", "Out of fuel · Bonuses inactive")
+    elseif is_weapon then
         if has_flag(flags, 1) and finite(values.damage) and values.damage >= 0 then
             local damage = M.FormatDamage(values.damage)
             if damage ~= nil then
@@ -401,7 +406,7 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
         end
     end
 
-    if has_flag(flags, 4) and finite(values.planar) and values.planar > 0 then
+    if not empty_lighter and has_flag(flags, 4) and finite(values.planar) and values.planar > 0 then
         local planar = trim_number(values.planar, 1)
         if planar ~= nil then
             lines[#lines + 1] = titles.planar .. " " .. planar
@@ -417,7 +422,7 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
                 text_for("拿起装备左键点击炼金引擎", "Hold the item and left-click the Alchemy Engine")
             lines[#lines + 1] = Reforge.CostText(reforges)
         end
-        for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status)) do
+        for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status, empty_lighter)) do
             lines[#lines + 1] = line
         end
     end

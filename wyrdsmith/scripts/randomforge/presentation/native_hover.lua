@@ -200,13 +200,14 @@ local function format_item(item)
     end
     local can_reforge = expanded and Reforge.CanOffer(item)
     local block = Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge)
+    local show_effects = expanded and not (item.prefab == "lighter" and item:HasTag("fueldepleted"))
     local count = State.ReadRefineSlots ~= nil and State.ReadRefineSlots(item) or 1
     for slot = 1, count do
         local refine = State.ReadRefine(item, slot)
         local profile = Refine.Get(refine)
         if profile ~= nil then
             block = (block ~= nil and block ~= "" and block .. "\n" or "") .. "精炼 · " .. profile.name
-            if expanded then
+            if show_effects then
                 block = block .. "\n" .. Refine.Describe(refine)
             end
         end

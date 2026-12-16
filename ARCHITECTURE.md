@@ -10,7 +10,7 @@
 | 精炼、开槽和复铸 | `scripts/randomforge/refinement/register_actions.lua` 注册动作，`meteor_refinement.lua` 和 `reforge.lua` 在服务端扣料，`slot_rules.lua` 管矿物及晶体规则。界面、库存图集和槽位显示从注册处追到 `screens`、`prefabs` 和 `presentation`。 |
 | 首领猎迹和装备悬停 | `scripts/randomforge/history/boss_history.lua` 负责战斗结算，`history_data.lua` 管履历格式，界面从 `scripts/randomforge/presentation/native_hover.lua` 调用 `tooltip.lua`。 |
 | 旺达警钟草稿 | `components/rf_borrowed_time.lua` 处理受击与暂缓老化，`scripts/randomforge/equipment/borrowed_time_rules.lua` 管数值及同步单位，`presentation/borrowed_time_hud.lua` 显示头顶小钟。图集由 `modmain.lua` 注册。 |
-| 薇洛的打火机 | `scripts/randomforge/equipment/willow_lighter.lua` 管攻击、燃料、灼烧与伯尼，`lighter_rules.lua` 管数值，`presentation/lighter_effects.lua` 和 `prefabs/rf_lighter_fx.lua` 管表现及月光投射物。 |
+| 薇洛的打火机 | 从 `modmain.lua` 找注册。 `scripts/randomforge/equipment/willow_lighter.lua` 管近战、亲和与月光命中，`lighter_fuel.lua` 管燃料、熄火和补给，`lighter_burn.lua` 管灼烧与易伤，`lighter_bernie.lua` 管大伯尼减伤。 `lighter_state.lua` 提供装备状态查询和在途月光弹体的有效性判定，`lighter_rules.lua` 管数值。 `presentation/lighter_effects.lua` 和 `prefabs/rf_lighter_fx.lua` 管声画与月光投射物，`refinement/reforge_equipment.lua` 接入原物复铸。 |
 | 月晷草稿 | `scripts/randomforge/meteors/survey_actions.lua` 管动作和 RPC，`survey.lua` 负责观测及扣料，`components/rf_meteor_survey_receipt.lua` 保存上次结果，`screens/rf_meteor_survey.lua` 和 `presentation/meteor_survey_map.lua` 显示坐标与图标。 |
 
 表中 `scripts` 路径相对于 `wyrdsmith/`。外观图集位于 `wyrdsmith/images/`，动画位于 `wyrdsmith/anim/`。

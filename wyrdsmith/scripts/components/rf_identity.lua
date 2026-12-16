@@ -153,17 +153,15 @@ function Identity:Apply()
         effect = { component = weapon, original = weapon.GetDamage, factor = factor }
         effect.wrapper = function(component, ...)
             local damage, special = effect.original(component, ...)
-            if
-                effect.record == nil
-                or self.inst.components.weapon ~= component
-                or not self.inst:IsValid()
-                or self.inst:HasTag("broken")
-            then
+            if effect.record == nil or self.inst.components.weapon ~= component or not self.inst:IsValid() then
                 return damage, special
             end
             if self.inst.prefab == "lighter" then
                 local attacker, target = ...
                 return Lighter.GetDamage(self.inst, effect.record, attacker, target, damage, special)
+            end
+            if self.inst:HasTag("broken") then
+                return damage, special
             end
             local factor = effect.factor * MeteorRefine.DamageMultiplier(MeteorRefine.Find(effect.record, "mosaic"))
             if factor == 1 then

@@ -19,6 +19,8 @@ local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
 local WreathRules = G.require("randomforge/equipment/wreath_rules")
 local Wreath = G.require("randomforge/equipment/wraith_wreath")
 local Lighter = G.require("randomforge/equipment/willow_lighter")
+local LighterFuel = G.require("randomforge/equipment/lighter_fuel")
+local LighterBernie = G.require("randomforge/equipment/lighter_bernie")
 local BossHistory = G.require("randomforge/history/boss_history")
 AddPrefabPostInit("world", BossHistory.InstallWorld)
 local BossCatalog = G.require("randomforge/history/boss_catalog")
@@ -40,6 +42,8 @@ if not G.TheNet:IsDedicated() then
         Asset("IMAGE", "images/rf_slot_dots.tex"),
         Asset("ATLAS", "images/rf_borrowed_time_clock.xml"),
         Asset("IMAGE", "images/rf_borrowed_time_clock.tex"),
+        Asset("SOUNDPACKAGE", "sound/wyrdsmith_lighter.fev"),
+        Asset("SOUND", "sound/wyrdsmith_lighter.fsb"),
     }
 end
 if
@@ -179,7 +183,7 @@ local workshop_equipment = G.KnownModIndex and WorkshopEquipment.Register(G.Know
 WorkshopEquipment.InstallExpansion(workshop_equipment, AddComponentPostInit)
 AddPrefabPostInit("bernie_big", function(inst)
     if G.TheWorld.ismastersim then
-        Lighter.InstallBernie(inst)
+        LighterBernie.InstallBernie(inst)
     end
 end)
 AddPrefabPostInit("abigail", function(inst)
@@ -207,6 +211,7 @@ for prefab in G.pairs(Rules.supported) do
             inst:AddComponent("rf_identity")
             inst:AddComponent("rf_history")
             if inst.prefab == "lighter" then
+                LighterFuel.InstallItem(inst)
                 Lighter.InstallItem(inst)
             end
             BossHistory.InstallWeapon(inst)
@@ -252,6 +257,7 @@ AddPlayerPostInit(function(player)
     Wreath.InstallPlayer(player)
     if player.prefab == "willow" then
         Lighter.InstallPlayer(player)
+        LighterBernie.InstallPlayer(player)
     end
     if player.prefab == "wanda" then
         player:AddComponent("rf_borrowed_time")

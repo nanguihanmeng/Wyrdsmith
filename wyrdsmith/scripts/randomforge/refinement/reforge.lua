@@ -112,17 +112,6 @@ function M.CanOffer(inst)
 end
 
 function M.Install(inst)
-    if inst.prefab == "lighter" then
-        local fuel = inst.components.fueled
-        local previous = fuel.DoDelta
-        fuel.DoDelta = function(self, amount, ...)
-            if self.currentfuel > 0 and self.currentfuel + amount <= 0 and assigned(inst) then
-                return consume(inst, previous, self, amount, ...)
-            end
-            return previous(self, amount, ...)
-        end
-        return
-    end
     if inst.prefab == "nightstick" then
         local fueled = inst.components.fueled
         if fueled ~= nil then

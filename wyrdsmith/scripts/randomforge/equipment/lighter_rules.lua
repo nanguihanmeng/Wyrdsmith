@@ -2,6 +2,7 @@ local M = {}
 
 M.range = { -0.10, 0, 0.10, 0.22, 0.40, 0.68, 1.15, 2.00 }
 M.max_stacks = 10
+M.empty_damage = 17
 M.planar = 6
 M.lunar_targets = 2
 M.lunar_radius = 5
