@@ -178,7 +178,7 @@ function Identity:Apply()
     return Durability.Apply(self)
         and Traits.Apply(self)
         and CoverageEffect.Apply(self)
-        and (self.inst.prefab == "lighter" or PlanarEffect.Apply(self, planar_factor))
+        and PlanarEffect.Apply(self, planar_factor)
 end
 
 function Identity:Publish()

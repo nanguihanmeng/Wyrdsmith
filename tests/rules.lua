@@ -6,6 +6,9 @@ local Profiles = require("randomforge/presentation/fx_profiles")
 local Rules = require("randomforge/equipment/quality_rules")
 local Slots = require("randomforge/refinement/slot_rules")
 local Traits = require("randomforge/equipment/trait_rules")
+local Lighter = require("randomforge/equipment/lighter_rules")
+local LighterState = require("randomforge/equipment/lighter_state")
+local LighterRecipe = require("randomforge/crafting/lighter_recipe")
 
 assert(Traits.version == Rules.exclusive_version, "trait rules must accept the marker written to equipment saves")
 local absorption, surplus = Armor.Resolve(0.8, 1)
@@ -22,6 +25,28 @@ for family in pairs(Catalog.Families) do
 end
 assert(Slots.ForOre("rf_forge_remnant") == nil)
 assert(Slots.CrystalSlot("rf_slot_crystal_2") == 2 and Slots.CrystalSlot("rf_slot_crystal_3") == 3)
+
+local lighter = { prefab = "lighter" }
+assert(not Rules.IsCraft(lighter, { name = "lighter", product = "lighter" }), "the original recipe does not forge")
+LighterRecipe.Register(function(name, ingredients, tech, config)
+    assert(config.product == "lighter" and config.nounlock and config.station_tag == LighterRecipe.station_tag)
+    assert(tech == "shadow_manipulator" and config.builder_tag == "pyromaniac" and not config.manufactured)
+    assert(Rules.IsCraft(lighter, { name = name, product = config.product }), "the station recipe forges")
+    assert(#ingredients == 4)
+    assert(ingredients[1].prefab == "redgem" and ingredients[1].count == 1)
+    assert(ingredients[2].prefab == "thulecite" and ingredients[2].count == 1)
+    assert(ingredients[3].prefab == "livinglog" and ingredients[3].count == 1)
+    assert(ingredients[4].prefab == "nightmarefuel" and ingredients[4].count == 3)
+end, function(prefab, count)
+    return { prefab = prefab, count = count }
+end, "shadow_manipulator", { NAMES = { LIGHTER = "Willow's Lighter" }, RECIPE_DESC = {} })
+assert(#Lighter.range == #Rules.qualities and Lighter.empty_damage == 17)
+for _, mode in pairs(Lighter.modes) do
+    assert(#mode.burn == #Rules.qualities and mode.stacks <= Lighter.max_stacks and mode.fuel > 0)
+end
+local shot = LighterState.CaptureShot(lighter, {})
+LighterState.InvalidateCombat(lighter)
+assert(shot.epoch ~= LighterState.CombatEpoch(lighter), "fuel exhaustion invalidates stored combat progress")
 
 for _, profile in ipairs(Profiles.list) do
     assert(Profiles.Get(profile.prefab) == profile and Profiles.ById(profile.id) == profile)

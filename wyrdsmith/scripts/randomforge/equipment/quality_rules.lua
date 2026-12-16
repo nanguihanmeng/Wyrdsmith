@@ -9,6 +9,7 @@ local CoverageProfiles = require("randomforge/equipment/coverage_profiles")
 local CoverageSpecialRules = require("randomforge/equipment/coverage_special_rules")
 local ExtendedSpecialRules = require("randomforge/equipment/coverage_extended_rules")
 local MeteorRefineRules = require("randomforge/refinement/slot_rules")
+local LighterRules = require("randomforge/equipment/lighter_rules")
 M.versions = {
     quality_probability = "quality-probability-1.0",
     quality_multiplier = "simple-weapon-quality-multiplier-1.0",
@@ -362,12 +363,14 @@ function M.IsCraft(item, recipe)
     -- not part of this decision: the native DoBuild chain emits one builditem
     -- for the first product and spawns the rest directly. Those extra entities
     -- are assigned by randomforge/crafting/crafting at the audited SpawnPrefab boundary.
-    return item ~= nil
+    local prefab = item ~= nil and item.prefab or nil
+    local recipe_name = prefab == "lighter" and LighterRules.recipe or prefab
+    return prefab ~= nil
         and not M.upgrade_only[item.prefab]
         and M.Adapter(item.prefab) ~= nil
         and type(recipe) == "table"
-        and recipe.name == item.prefab
-        and recipe.product == item.prefab
+        and recipe.name == recipe_name
+        and recipe.product == prefab
         and not recipe.manufactured
         and not recipe.is_deconstruction_recipe
 end

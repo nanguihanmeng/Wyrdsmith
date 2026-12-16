@@ -15,6 +15,10 @@ local function extinguish(item)
 end
 
 function M.InstallItem(item)
+    if item._rf_lighter_fuel_installed then
+        return
+    end
+    item._rf_lighter_fuel_installed = true
     local c = item.components
     local fuel, equipped = c.fueled, c.equippable
     local on_equip = equipped.onequipfn
@@ -39,9 +43,10 @@ function M.InstallItem(item)
         end
     end
 
-    local function go_empty(inst)
+    local function go_empty(inst, announce)
+        local wearer = State.GetWearer(inst)
         inst:AddTag("broken")
-        State.InvalidateShots(inst)
+        State.InvalidateCombat(inst)
         extinguish(inst)
         fuel:StopConsuming()
         if c.lighter ~= nil then
@@ -49,8 +54,17 @@ function M.InstallItem(item)
             inst:RemoveComponent("lighter")
         end
         Burn.Clear(inst)
-        Bernie.ClearGuard(State.GetWearer(inst))
+        Bernie.ClearGuard(wearer)
         inst:PushEvent("randomforge_dirty")
+        if announce and wearer ~= nil then
+            -- Native exhaustion removes the item first. Keeping it equipped
+            -- preserves the announcement without activating auto-replacement.
+            wearer:PushEvent("itemranout", {
+                prefab = inst.prefab,
+                equipslot = equipped.equipslot,
+                announce = "ANNOUNCE_TORCH_OUT",
+            })
+        end
     end
 
     local function refill(inst)
@@ -60,7 +74,8 @@ function M.InstallItem(item)
             c.lighter:SetOnLightFn(native_light)
         end
         local wearer = State.GetWearer(inst)
-        if wearer ~= nil and not wearer:HasTag("equipmentmodel") then
+        if wearer ~= nil and not wearer:HasTag("equipmentmodel") and on_equip ~= nil then
+            -- The native equip callback also restores the attuned-lighter skill.
             on_equip(inst, wearer)
         end
         inst:PushEvent("randomforge_dirty")
@@ -69,7 +84,7 @@ function M.InstallItem(item)
     fuel:SetSectionCallback(function(new, old, inst, ...)
         if loading_forged or State.Record(inst) ~= nil then
             if new == 0 then
-                go_empty(inst)
+                go_empty(inst, not loading_forged and old > 0 and not inst:HasTag("broken"))
                 return
             elseif old == 0 and inst:HasTag("broken") then
                 refill(inst)
@@ -85,9 +100,11 @@ function M.InstallItem(item)
         end
     end)
 
-    c.burnable.Ignite = function(component, ...)
-        if not item:HasTag("broken") then
-            return native_ignite(component, ...)
+    if native_ignite ~= nil then
+        c.burnable.Ignite = function(component, ...)
+            if not item:HasTag("broken") then
+                return native_ignite(component, ...)
+            end
         end
     end
     c.weapon:SetOnAttack(function(inst, ...)
@@ -95,9 +112,11 @@ function M.InstallItem(item)
             return native_attack(inst, ...)
         end
     end)
-    item._onskillrefresh = function(...)
-        if not item:HasTag("broken") then
-            return native_skill_refresh(...)
+    if native_skill_refresh ~= nil then
+        item._onskillrefresh = function(...)
+            if not item:HasTag("broken") then
+                return native_skill_refresh(...)
+            end
         end
     end
     equipped:SetOnEquip(function(inst, wearer, ...)
@@ -105,9 +124,11 @@ function M.InstallItem(item)
             -- Native equip still sets the hand symbol and skin. The empty
             -- table keeps it from spawning a flame or its light entity.
             inst.fires = {}
-            on_equip(inst, wearer, ...)
+            if on_equip ~= nil then
+                on_equip(inst, wearer, ...)
+            end
             extinguish(inst)
-        else
+        elseif on_equip ~= nil then
             on_equip(inst, wearer, ...)
         end
     end)

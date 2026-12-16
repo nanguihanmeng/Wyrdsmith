@@ -19,8 +19,10 @@ local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
 local WreathRules = G.require("randomforge/equipment/wreath_rules")
 local Wreath = G.require("randomforge/equipment/wraith_wreath")
 local Lighter = G.require("randomforge/equipment/willow_lighter")
+local LighterRecipe = G.require("randomforge/crafting/lighter_recipe")
 local LighterFuel = G.require("randomforge/equipment/lighter_fuel")
 local LighterBernie = G.require("randomforge/equipment/lighter_bernie")
+local InstallLighterAura = G.require("randomforge/presentation/lighter_aura")
 local BossHistory = G.require("randomforge/history/boss_history")
 AddPrefabPostInit("world", BossHistory.InstallWorld)
 local BossCatalog = G.require("randomforge/history/boss_catalog")
@@ -138,7 +140,11 @@ for _, prefab in G.ipairs({ "pocketwatch_warp", "pocketwatch_heal" }) do
     end)
 end
 if type(AddRecipe2) == "function" then
+    LighterRecipe.Register(AddRecipe2, G.Ingredient, G.TECH.MAGIC_THREE, G.STRINGS)
     Terminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS)
+    AddPrefabPostInit("researchlab3", function(inst)
+        inst:AddTag(LighterRecipe.station_tag)
+    end)
     AddPrefabPostInit("vault_refiner_pedestal", function(inst)
         inst:AddTag(Terminal.station_tag)
     end)
@@ -213,6 +219,7 @@ for prefab in G.pairs(Rules.supported) do
             if inst.prefab == "lighter" then
                 LighterFuel.InstallItem(inst)
                 Lighter.InstallItem(inst)
+                InstallLighterAura(inst)
             end
             BossHistory.InstallWeapon(inst)
             if workshop_equipment[inst.prefab] then

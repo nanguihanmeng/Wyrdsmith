@@ -49,7 +49,10 @@ function M.Apply(player, target, item, data, affinity)
         local active = item._rf_lighter_active_burns or {}
         item._rf_lighter_active_burns = active
         local function stop()
-            burn.task:Cancel()
+            if burn.task ~= nil then
+                burn.task:Cancel()
+                burn.task = nil
+            end
             weapons[item] = nil
             if next(weapons) == nil then
                 marks[player] = nil
@@ -57,8 +60,6 @@ function M.Apply(player, target, item, data, affinity)
             active[burn] = nil
             target:RemoveEventCallback("onremove", stop)
         end
-        active[burn] = stop
-        target:ListenForEvent("onremove", stop)
         burn.task = target:DoPeriodicTask(1, function()
             local health = target.components.health
             if
@@ -88,6 +89,8 @@ function M.Apply(player, target, item, data, affinity)
                 )
             end
         end)
+        active[burn] = stop
+        target:ListenForEvent("onremove", stop)
     elseif burn.expires < now then
         burn.stacks = 0
     end

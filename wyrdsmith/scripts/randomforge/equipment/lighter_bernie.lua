@@ -15,6 +15,10 @@ function M.ClearGuard(player)
 end
 
 function M.InstallPlayer(player)
+    if player._rf_lighter_guard_installed then
+        return
+    end
+    player._rf_lighter_guard_installed = true
     player:ListenForEvent("unequip", function(_, data)
         if data.item ~= nil and data.item.prefab == "lighter" then
             M.ClearGuard(player)
@@ -37,6 +41,16 @@ end
 function M.InstallBernie(bernie)
     local health, combat = bernie.components.health, bernie.components.combat
     local on_leader_changed = bernie.onLeaderChanged
+    if
+        health == nil
+        or combat == nil
+        or type(combat.GetAttacked_Internal) ~= "function"
+        or type(on_leader_changed) ~= "function"
+        or combat._rf_lighter_guard_installed
+    then
+        return
+    end
+    combat._rf_lighter_guard_installed = true
     bernie.onLeaderChanged = function(inst, leader)
         local previous = inst.bernieleader
         if

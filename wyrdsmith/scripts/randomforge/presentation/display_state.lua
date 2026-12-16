@@ -108,7 +108,7 @@ function M.Sample(player, item)
     local absorption = read_absorption(item)
     local planar = read_planar(item, "planardefense", "GetDefense")
     local planar_damage = read_planar(item, "planardamage", "GetDamage")
-    if item.prefab == "lighter" and special ~= nil and (special.planar or 0) > 0 then
+    if item.prefab == "lighter" and type(special) == "table" and finite(special.planar) and special.planar > 0 then
         planar_damage = special.planar
     end
     local defense = item.components and item.components.planardefense

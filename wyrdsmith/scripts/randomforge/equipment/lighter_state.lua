@@ -14,12 +14,16 @@ function M.GetWearer(item)
     return c.equippable:IsEquipped() and c.inventoryitem.owner or nil
 end
 
-function M.InvalidateShots(item)
-    item._rf_lighter_shot_epoch = (item._rf_lighter_shot_epoch or 0) + 1
+function M.CombatEpoch(item)
+    return item._rf_lighter_combat_epoch or 0
+end
+
+function M.InvalidateCombat(item)
+    item._rf_lighter_combat_epoch = M.CombatEpoch(item) + 1
 end
 
 function M.CaptureShot(item, owner)
-    return { owner = owner, item = item, epoch = item._rf_lighter_shot_epoch }
+    return { owner = owner, item = item, epoch = M.CombatEpoch(item) }
 end
 
 function M.CanLandShot(shot)
@@ -33,7 +37,7 @@ function M.CanLandShot(shot)
         and owner:IsValid()
         and not owner.components.health:IsDead()
         and item.components.inventoryitem.owner == owner
-        and item._rf_lighter_shot_epoch == shot.epoch
+        and M.CombatEpoch(item) == shot.epoch
         and not item.components.fueled:IsEmpty()
 end
 

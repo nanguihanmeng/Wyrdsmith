@@ -37,8 +37,14 @@ function M.GetDamage(item, data, attacker, target, native, special)
     local planar = ((affinity ~= "normal" and Config.planar or 0) + (mineral or 0))
         * Rules.PlanarMultiplier(data.quality, data.strength)
     if planar > 0 then
-        special = special or {}
-        special.planar = (special.planar or 0) + planar
+        local damage_by_type = {}
+        if type(special) == "table" then
+            for kind, amount in pairs(special) do
+                damage_by_type[kind] = amount
+            end
+        end
+        damage_by_type.planar = (damage_by_type.planar or 0) + planar
+        special = damage_by_type
     end
     return damage, special
 end
@@ -60,14 +66,18 @@ local function refresh(item, wearer)
 end
 
 function M.InstallItem(item)
+    if item._rf_lighter_combat_installed then
+        return
+    end
+    item._rf_lighter_combat_installed = true
     local last_owner
     item:ListenForEvent("onputininventory", function(inst, owner)
         if owner ~= last_owner then
             last_owner = owner
-            State.InvalidateShots(inst)
+            State.InvalidateCombat(inst)
         end
     end)
-    item:ListenForEvent("ondropped", State.InvalidateShots)
+    item:ListenForEvent("ondropped", State.InvalidateCombat)
     item:ListenForEvent("equipped", function(_, data)
         refresh(item, data.owner)
     end)
@@ -172,6 +182,11 @@ local function install_attack(player)
 end
 
 function M.InstallPlayer(player)
+    local combat = player.components.combat
+    if combat == nil or type(combat.DoAttack) ~= "function" or combat._rf_lighter_installed then
+        return
+    end
+    combat._rf_lighter_installed = true
     install_attack(player)
     local function refresh_equipped()
         local item = player.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)

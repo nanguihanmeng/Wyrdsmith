@@ -5,6 +5,7 @@ local Widget = require("widgets/widget")
 local Templates = require("widgets/redux/templates")
 local Rules = require("randomforge/equipment/quality_rules")
 local State = require("randomforge/equipment/identity_state")
+local LighterState = require("randomforge/equipment/lighter_state")
 local Refine = require("randomforge/refinement/slot_rules")
 local DisplayState = require("randomforge/presentation/display_state")
 local Language = require("randomforge/language")
@@ -191,7 +192,10 @@ function ScreenClass:DescribePreview(code, old)
         if willow_only then
             return message .. Language.Text(" · 薇洛持用时生效", " · Applies when wielded by Willow")
         elseif melee_only then
-            return message .. Language.Text(" · 近战形态生效", " · Melee form only")
+            message = message .. Language.Text(" · 近战形态生效", " · Melee form only")
+            if LighterState.Mode(self.player) == "lunar" then
+                return message
+            end
         end
     end
     if not self.numeric_preview then
