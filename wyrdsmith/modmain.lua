@@ -18,6 +18,11 @@ local Cosmetics = G.require("randomforge/presentation/cosmetics")
 local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
 local WreathRules = G.require("randomforge/equipment/wreath_rules")
 local Wreath = G.require("randomforge/equipment/wraith_wreath")
+local Lighter = G.require("randomforge/equipment/willow_lighter")
+local LighterRecipe = G.require("randomforge/crafting/lighter_recipe")
+local LighterFuel = G.require("randomforge/equipment/lighter_fuel")
+local LighterBernie = G.require("randomforge/equipment/lighter_bernie")
+local InstallLighterAura = G.require("randomforge/presentation/lighter_aura")
 local BossHistory = G.require("randomforge/history/boss_history")
 AddPrefabPostInit("world", BossHistory.InstallWorld)
 local BossCatalog = G.require("randomforge/history/boss_catalog")
@@ -32,12 +37,15 @@ local MeteorRefine = G.require("randomforge/refinement/meteor_refinement")
 local RegisterRefinementActions = G.require("randomforge/refinement/register_actions")
 
 PrefabFiles = { "rf_item_state", "rf_ultimate_fx", "rf_history_state", "rf_display_state", Reforge.prefab }
+PrefabFiles[#PrefabFiles + 1] = "rf_lighter_fx"
 if not G.TheNet:IsDedicated() then
     Assets = {
         Asset("ATLAS", "images/rf_slot_dots.xml"),
         Asset("IMAGE", "images/rf_slot_dots.tex"),
         Asset("ATLAS", "images/rf_borrowed_time_clock.xml"),
         Asset("IMAGE", "images/rf_borrowed_time_clock.tex"),
+        Asset("SOUNDPACKAGE", "sound/wyrdsmith_lighter.fev"),
+        Asset("SOUND", "sound/wyrdsmith_lighter.fsb"),
     }
 end
 if
@@ -132,7 +140,11 @@ for _, prefab in G.ipairs({ "pocketwatch_warp", "pocketwatch_heal" }) do
     end)
 end
 if type(AddRecipe2) == "function" then
+    LighterRecipe.Register(AddRecipe2, G.Ingredient, G.TECH.MAGIC_THREE, G.STRINGS)
     Terminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS)
+    AddPrefabPostInit("researchlab3", function(inst)
+        inst:AddTag(LighterRecipe.station_tag)
+    end)
     AddPrefabPostInit("vault_refiner_pedestal", function(inst)
         inst:AddTag(Terminal.station_tag)
     end)
@@ -175,6 +187,11 @@ end)
 
 local workshop_equipment = G.KnownModIndex and WorkshopEquipment.Register(G.KnownModIndex:GetModsToLoad()) or {}
 WorkshopEquipment.InstallExpansion(workshop_equipment, AddComponentPostInit)
+AddPrefabPostInit("bernie_big", function(inst)
+    if G.TheWorld.ismastersim then
+        LighterBernie.InstallBernie(inst)
+    end
+end)
 AddPrefabPostInit("abigail", function(inst)
     if G.TheWorld.ismastersim then
         Wreath.InstallAbigail(inst)
@@ -199,6 +216,11 @@ for prefab in G.pairs(Rules.supported) do
             end
             inst:AddComponent("rf_identity")
             inst:AddComponent("rf_history")
+            if inst.prefab == "lighter" then
+                LighterFuel.InstallItem(inst)
+                Lighter.InstallItem(inst)
+                InstallLighterAura(inst)
+            end
             BossHistory.InstallWeapon(inst)
             if workshop_equipment[inst.prefab] then
                 WorkshopEquipment.Install(inst)
@@ -221,7 +243,11 @@ for prefab in G.pairs(Rules.supported) do
             end
             Upgrade.OnSpawn(inst)
             Upgrade.Install(inst)
-            if not workshop_equipment[inst.prefab] and not Rules.upgrade_only[inst.prefab] then
+            if
+                not workshop_equipment[inst.prefab]
+                and not Rules.upgrade_only[inst.prefab]
+                and inst.prefab ~= "lighter"
+            then
                 Terminal.Prepare(inst)
             end
         end
@@ -236,6 +262,10 @@ AddPlayerPostInit(function(player)
     Cosmetics.InstallPlayer(player)
     MeteorRefine.InstallPlayer(player)
     Wreath.InstallPlayer(player)
+    if player.prefab == "willow" then
+        Lighter.InstallPlayer(player)
+        LighterBernie.InstallPlayer(player)
+    end
     if player.prefab == "wanda" then
         player:AddComponent("rf_borrowed_time")
     end

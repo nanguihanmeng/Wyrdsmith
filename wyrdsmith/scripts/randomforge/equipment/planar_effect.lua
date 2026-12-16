@@ -109,6 +109,13 @@ end
 
 function M.Apply(identity, factor)
     local inst = identity.inst
+    if inst.prefab == "lighter" then
+        -- The lighter's damage getter owns its affinity and refined planar
+        -- damage. Clean up only the modifiers previously installed by us.
+        M.Remove(identity)
+        M.RemoveRefinement(identity)
+        return true
+    end
     local intact = not inst:HasTag("broken")
     local _, attack_bonus = Refine.PlanarBonus(intact and Refine.Find(identity.record, "lunar") or nil)
     local _, defense_bonus = Refine.PlanarBonus(intact and Refine.Find(identity.record, "rocky") or nil)

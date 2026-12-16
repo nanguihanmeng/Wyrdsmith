@@ -33,6 +33,7 @@ function M.IsReforgeVersion(version)
 end
 local fuel_or_spoilage = {
     nightstick = true,
+    lighter = true,
     hambat = true,
     pocketwatch_weapon = true,
     bugzapper = true,

@@ -3,6 +3,7 @@ local RefineRules = require("randomforge/refinement/slot_rules")
 local PlanarEffect = require("randomforge/equipment/planar_effect")
 local EquipmentEffects = require("randomforge/refinement/ore_effects")
 local BossHistory = require("randomforge/history/boss_history")
+local LighterState = require("randomforge/equipment/lighter_state")
 
 local M = {}
 local SPLASH_EXCLUDE = { "INLIMBO", "player", "structure", "wall", "notarget" }
@@ -114,7 +115,9 @@ function M.Hammer(player, station, item, ore, expected, slot)
             or ((profile.insulation ~= nil or profile.planar == "planardefense") and item.components.armor == nil)
             or (profile.effect ~= nil and profile.effect.armor_only and item.components.armor == nil)
             or (profile.effect ~= nil and profile.effect.waterproof and not EquipmentEffects.HasWaterproofness(item))
-            or (profile.ratio ~= nil or profile.damage_bonus ~= nil) and not IsMelee(item)
+            or (profile.ratio ~= nil or profile.damage_bonus ~= nil)
+                and item.prefab ~= "lighter"
+                and not IsMelee(item)
         then
             return false
         end
@@ -303,6 +306,7 @@ local function InstallWeaponProc(player)
             or not target:IsValid()
             or player.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS) ~= weapon
             or not IsMelee(weapon)
+            or (weapon.prefab == "lighter" and (player.prefab ~= "willow" or weapon:HasTag("fueldepleted")))
         then
             combo = nil
             return original(self, target, weapon, projectile, ...)
@@ -323,13 +327,21 @@ local function InstallWeaponProc(player)
                 x, y, z = target.Transform:GetWorldPosition()
                 -- Record the hit before native durability loss can unequip the weapon.
                 local now = GetTime()
+                local epoch = LighterState.CombatEpoch(weapon)
                 if
                     combo == nil
                     or combo.weapon ~= weapon
                     or combo.target ~= target
+                    or combo.epoch ~= epoch
                     or now - combo.start > RefineRules.Window
                 then
-                    combo = { weapon = weapon, target = target, start = now, hits = 0 }
+                    combo = {
+                        weapon = weapon,
+                        target = target,
+                        start = now,
+                        hits = 0,
+                        epoch = epoch,
+                    }
                 end
                 combo.hits = combo.hits + 1
                 if combo.hits == RefineRules.Hits then
