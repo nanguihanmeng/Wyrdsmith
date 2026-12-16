@@ -9,8 +9,11 @@ local Rules = require("randomforge/equipment/quality_rules")
 local Special = require("randomforge/equipment/coverage_special_rules")
 local Extended = require("randomforge/equipment/coverage_extended_rules")
 local WreathRules = require("randomforge/equipment/wreath_rules")
+local BorrowedTimeRules = require("randomforge/equipment/borrowed_time_rules")
+local LighterRules = require("randomforge/equipment/lighter_rules")
 local Catalog = require("randomforge/history/boss_catalog")
 local Language = require("randomforge/language")
+local Reforge = require("randomforge/refinement/reforge")
 local text_for = Language.Text
 
 local M = {}
@@ -91,6 +94,25 @@ end
 -- Quality-only trait sentence. Reused from the historical text tooltip; it
 -- never adds a second strength multiplier and never invents a trait.
 function M.Feature(q, prefab, code)
+    if prefab == "lighter" then
+        return text_for(
+            "薇洛 · 攻击叠加灼烧，亲和改变攻击效果",
+            "Willow · Stack burns with hits. Affinity changes attacks."
+        )
+    end
+    if prefab == BorrowedTimeRules.prefab then
+        local economy = code ~= nil and code >= 9 and code <= 15 and Special.Economy(q) or 0
+        local fuel = M.FormatNumber(economy * 100, 1) .. "%"
+        return string.format(
+            text_for(
+                "借来的时间\n攻击燃料消耗减少 %s\n濒危时最多暂缓 %g 年老化 · %g 秒",
+                "Borrowed Time\nAttack Fuel Saved %s\nWhen in peril, defer up to %g years of aging for %g s"
+            ),
+            fuel,
+            BorrowedTimeRules.capacity[q],
+            BorrowedTimeRules.window[q]
+        )
+    end
     local workshop = require("randomforge/compat/workshop_specials").Describe(prefab, q)
     if workshop then
         return workshop
@@ -116,7 +138,6 @@ function M.Feature(q, prefab, code)
         lifesteal_echo = "吸血回复 +" .. percent(b),
         range_extend = string.format("攻击与命中距离 +%g", l),
         wet_electric = "湿目标电击系数 +" .. percent(b),
-        fuel_thrift = "攻击燃料消耗 -" .. percent(e),
         attack_wear_thrift = "成长后战斗磨损 -" .. percent(e),
         spell_wear_thrift = "施法磨损 -" .. percent(e),
         conditional_wear_thrift = "对原生加伤目标攻击磨损 -" .. percent(e),
@@ -214,10 +235,10 @@ end
 -- Build the expanded history block. status is the HistoryState.Read status:
 -- "known", "unknown" or "unavailable".  Unknown/partial records never claim
 -- "暂无": a partial record states "仅已记录" and an unavailable one says so.
-function M.HistoryLines(prefab, q, s, code, history, status)
+function M.HistoryLines(prefab, q, s, code, history, status, inactive)
     local titles = text_for(M.TITLES, english_titles)
     local lines = {}
-    local feature = M.Feature(q, prefab, code)
+    local feature = not inactive and M.Feature(q, prefab, code) or nil
     if feature ~= nil then
         lines[#lines + 1] = feature
     end
@@ -294,10 +315,24 @@ function M.HistoryLines(prefab, q, s, code, history, status)
     return lines
 end
 
+local function reforge_line(prefab, count, is_equipment)
+    local durability = require("randomforge/equipment/durability")
+    local maximum = durability.max_reforges
+    local growth = durability.HasReforgeGrowth(prefab)
+    local label = growth and text_for("复铸成长 %d/%d", "Reforges %d/%d")
+        or text_for("复铸记录 %d/%d", "Reforges %d/%d")
+    local recovery = is_equipment
+            and growth
+            and count == maximum
+            and text_for(" · 脱战恢复耐久", " · Repairs outside combat")
+        or ""
+    return string.format(label, count, maximum) .. recovery
+end
+
 -- values is the DisplayState sample: { flags, damage, absorption, planar }.
 -- Only flagged, finite values are printed; a missing getter omits the line
 -- instead of fabricating 0 or a dash.
-function M.Format(item, q, s, values, history, status, expanded, code, reforges)
+function M.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge)
     if item == nil or not valid_quality(q, s) then
         return ""
     end
@@ -312,11 +347,12 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
             text_for("原装备 ", "Original Gear ") .. name,
             text_for("炼金引擎旁右键物品栏玉佩", "Right-click the remnant near an Alchemy Engine"),
             text_for("或拿起玉佩左键点击引擎", "Or hold it and left-click the Engine"),
-            require("randomforge/refinement/reforge").CostText(),
+            Reforge.CostText(reforges),
         }
         if expanded then
-            local maximum = require("randomforge/equipment/durability").max_reforges
-            lines[#lines + 1] = string.format(text_for("复铸成长 %d/%d", "Reforges %d/%d"), reforges or 0, maximum)
+            lines[#lines + 1] = reforge_line(prefab, reforges or 0, false)
+        end
+        if expanded and Reforge.GemCost(reforges) > 0 then
             lines[#lines + 1] =
                 text_for("借彩虹宝石引来月光。", "An Iridescent Gem draws down the moonlight.")
             lines[#lines + 1] = text_for(
@@ -342,7 +378,11 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
     local is_weapon = adapter == "weapon" or adapter == "hybrid"
     local is_armor = adapter == "fixed_armor" or adapter == "hybrid"
 
-    if is_weapon then
+    local empty_lighter = item.prefab == "lighter" and item.HasTag ~= nil and item:HasTag("fueldepleted")
+    if empty_lighter then
+        lines[#lines + 1] = titles.power .. " " .. M.FormatDamage(LighterRules.empty_damage)
+        lines[#lines + 1] = text_for("燃料耗尽 · 强化停用", "Out of fuel · Bonuses inactive")
+    elseif is_weapon then
         if has_flag(flags, 1) and finite(values.damage) and values.damage >= 0 then
             local damage = M.FormatDamage(values.damage)
             if damage ~= nil then
@@ -366,7 +406,7 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
         end
     end
 
-    if has_flag(flags, 4) and finite(values.planar) and values.planar > 0 then
+    if not empty_lighter and has_flag(flags, 4) and finite(values.planar) and values.planar > 0 then
         local planar = trim_number(values.planar, 1)
         if planar ~= nil then
             lines[#lines + 1] = titles.planar .. " " .. planar
@@ -375,11 +415,14 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges)
 
     if expanded then
         if reforges ~= nil then
-            local maximum = require("randomforge/equipment/durability").max_reforges
-            lines[#lines + 1] = string.format(text_for("复铸成长 %d/%d", "Reforges %d/%d"), reforges, maximum)
-                .. (reforges == maximum and text_for(" · 脱战恢复耐久", " · Repairs outside combat") or "")
+            lines[#lines + 1] = reforge_line(item.prefab, reforges, true)
         end
-        for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status)) do
+        if can_reforge then
+            lines[#lines + 1] =
+                text_for("拿起装备左键点击炼金引擎", "Hold the item and left-click the Alchemy Engine")
+            lines[#lines + 1] = Reforge.CostText(reforges)
+        end
+        for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status, empty_lighter)) do
             lines[#lines + 1] = line
         end
     end

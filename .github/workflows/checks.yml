@@ -1,0 +1,25 @@
+name: Lua checks
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  lua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Check Lua syntax and rules
+        run: |
+          find wyrdsmith tests -name '*.lua' -print0 | xargs -0 -r -n 1 luac5.1 -p
+          lua5.1 tests/rules.lua
+      - name: Check formatting with StyLua 2.6.0
+        run: |
+          cargo install stylua --locked --version 2.6.0
+          stylua --check --config-path stylua.toml wyrdsmith tests

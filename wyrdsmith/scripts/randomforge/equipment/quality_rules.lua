@@ -9,6 +9,7 @@ local CoverageProfiles = require("randomforge/equipment/coverage_profiles")
 local CoverageSpecialRules = require("randomforge/equipment/coverage_special_rules")
 local ExtendedSpecialRules = require("randomforge/equipment/coverage_extended_rules")
 local MeteorRefineRules = require("randomforge/refinement/slot_rules")
+local LighterRules = require("randomforge/equipment/lighter_rules")
 M.versions = {
     quality_probability = "quality-probability-1.0",
     quality_multiplier = "simple-weapon-quality-multiplier-1.0",
@@ -224,7 +225,7 @@ function M.IsKnownVersions(record)
     end
     if
         record.versions.reforge_durability ~= nil
-        and record.versions.reforge_durability ~= Durability.reforge_version
+        and not Durability.IsReforgeVersion(record.versions.reforge_durability)
     then
         return false
     end
@@ -287,7 +288,17 @@ function M.ValidateRecord(record, prefab)
     elseif record.reforges ~= nil then
         return false, "missing reforge rule"
     end
-    if Durability.TracksProgress(record) and not Durability.ValidProgress(record.durability) then
+    if
+        record.reforge_legacy_count ~= nil
+        and (
+            record.versions.reforge_durability ~= Durability.reforge_version
+            or not Durability.ValidReforgeCount(record.reforge_legacy_count)
+            or record.reforge_legacy_count >= record.reforges
+        )
+    then
+        return false, "invalid legacy reforge growth baseline"
+    end
+    if Durability.TracksProgress(record, prefab) and not Durability.ValidProgress(record.durability) then
         return false, "invalid durability progress"
     end
     local kind = record.adapter or "weapon" -- P1 schema1 records remain valid.
@@ -352,12 +363,14 @@ function M.IsCraft(item, recipe)
     -- not part of this decision: the native DoBuild chain emits one builditem
     -- for the first product and spawns the rest directly. Those extra entities
     -- are assigned by randomforge/crafting/crafting at the audited SpawnPrefab boundary.
-    return item ~= nil
+    local prefab = item ~= nil and item.prefab or nil
+    local recipe_name = prefab == "lighter" and LighterRules.recipe or prefab
+    return prefab ~= nil
         and not M.upgrade_only[item.prefab]
         and M.Adapter(item.prefab) ~= nil
         and type(recipe) == "table"
-        and recipe.name == item.prefab
-        and recipe.product == item.prefab
+        and recipe.name == recipe_name
+        and recipe.product == prefab
         and not recipe.manufactured
         and not recipe.is_deconstruction_recipe
 end

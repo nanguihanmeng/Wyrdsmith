@@ -123,12 +123,14 @@ end
 
 local function OnSave(inst, data)
     data.family = inst.rf_meteor_family
+    data.landing_day = inst.rf_meteor_landing_day
     data.hits = Rules.RequiredHits - inst.components.workable:GetWorkLeft()
     data.loot = inst.rf_meteor_loot
 end
 
 local function OnLoad(inst, data)
     data = data or {}
+    inst.rf_meteor_landing_day = data.landing_day
     SetFamily(inst, data.family)
     local hits = math.floor(math.clamp(tonumber(data.hits) or 0, 0, Rules.RequiredHits))
     inst.rf_meteor_stage = Rules.StageForHits(hits)

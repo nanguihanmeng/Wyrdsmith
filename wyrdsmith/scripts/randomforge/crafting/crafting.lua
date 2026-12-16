@@ -147,6 +147,9 @@ local function assign_item(ctx, player, item, recipe)
     if item == nil or type(item.IsValid) ~= "function" or not item:IsValid() then
         return false
     end
+    if item.prefab == "lighter" and (player == nil or player.prefab ~= "willow") then
+        return false
+    end
     local components = item.components
     local identity = type(components) == "table" and components.rf_identity or nil
     if identity == nil or not identity:AssignCrafted(recipe) then

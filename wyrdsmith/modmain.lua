@@ -18,6 +18,11 @@ local Cosmetics = G.require("randomforge/presentation/cosmetics")
 local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
 local WreathRules = G.require("randomforge/equipment/wreath_rules")
 local Wreath = G.require("randomforge/equipment/wraith_wreath")
+local Lighter = G.require("randomforge/equipment/willow_lighter")
+local LighterRecipe = G.require("randomforge/crafting/lighter_recipe")
+local LighterFuel = G.require("randomforge/equipment/lighter_fuel")
+local LighterBernie = G.require("randomforge/equipment/lighter_bernie")
+local InstallLighterAura = G.require("randomforge/presentation/lighter_aura")
 local BossHistory = G.require("randomforge/history/boss_history")
 AddPrefabPostInit("world", BossHistory.InstallWorld)
 local BossCatalog = G.require("randomforge/history/boss_catalog")
@@ -27,12 +32,21 @@ local Terminal = G.require("randomforge/crafting/terminal_forge")
 local Reforge = G.require("randomforge/refinement/reforge")
 local WorkshopEquipment = G.require("randomforge/compat/workshop_equipment")
 local Meteor = G.require("randomforge/meteors/registration")
+local InstallMeteorSurvey = G.require("randomforge/meteors/survey_actions")
 local MeteorRefine = G.require("randomforge/refinement/meteor_refinement")
 local RegisterRefinementActions = G.require("randomforge/refinement/register_actions")
 
 PrefabFiles = { "rf_item_state", "rf_ultimate_fx", "rf_history_state", "rf_display_state", Reforge.prefab }
+PrefabFiles[#PrefabFiles + 1] = "rf_lighter_fx"
 if not G.TheNet:IsDedicated() then
-    Assets = { Asset("ATLAS", "images/rf_slot_dots.xml"), Asset("IMAGE", "images/rf_slot_dots.tex") }
+    Assets = {
+        Asset("ATLAS", "images/rf_slot_dots.xml"),
+        Asset("IMAGE", "images/rf_slot_dots.tex"),
+        Asset("ATLAS", "images/rf_borrowed_time_clock.xml"),
+        Asset("IMAGE", "images/rf_borrowed_time_clock.tex"),
+        Asset("SOUNDPACKAGE", "sound/wyrdsmith_lighter.fev"),
+        Asset("SOUND", "sound/wyrdsmith_lighter.fsb"),
+    }
 end
 if
     G.ACTIONS ~= nil
@@ -55,7 +69,27 @@ then
         GetShardModRPC = GetShardModRPC,
         SendModRPCToShard = SendModRPCToShard,
     })
+    InstallMeteorSurvey({
+        AddAction = AddAction,
+        AddComponentAction = AddComponentAction,
+        AddStategraphActionHandler = AddStategraphActionHandler,
+        AddModRPCHandler = AddModRPCHandler,
+        AddClientModRPCHandler = AddClientModRPCHandler,
+        AddShardModRPCHandler = AddShardModRPCHandler,
+        GetModRPC = GetModRPC,
+        GetClientModRPC = GetClientModRPC,
+        GetShardModRPC = GetShardModRPC,
+        SendModRPCToServer = SendModRPCToServer,
+        SendModRPCToClient = SendModRPCToClient,
+        SendModRPCToShard = SendModRPCToShard,
+    })
+    if not G.TheNet:IsDedicated() then
+        AddClassPostConstruct("screens/mapscreen", G.require("randomforge/presentation/meteor_survey_map").Attach)
+        Assets[#Assets + 1] = Asset("ATLAS", "images/rf_meteor_map_marker.xml")
+        Assets[#Assets + 1] = Asset("IMAGE", "images/rf_meteor_map_marker.tex")
+    end
 end
+
 RegisterRefinementActions(G, Reforge, MeteorRefine, {
     AddAction = AddAction,
     RegisterInventoryItemAtlas = RegisterInventoryItemAtlas,
@@ -69,8 +103,48 @@ RegisterRefinementActions(G, Reforge, MeteorRefine, {
     GetClientModRPC = GetClientModRPC,
     GetModRPC = GetModRPC,
 })
+AddPrefabPostInit("player_classified", function(inst)
+    inst.rf_borrowed_window = G.net_byte(inst.GUID, "rf_borrowed_time.window", "rf_borrowed_time_windowdirty")
+    if not G.TheWorld.ismastersim then
+        inst:ListenForEvent("rf_borrowed_time_windowdirty", function(classified)
+            local owner = classified.entity:GetParent()
+            if owner ~= nil and owner == G.ThePlayer then
+                owner:PushEvent("rf_borrowed_time_windowdirty")
+            end
+        end)
+    end
+end)
+for _, prefab in G.ipairs({ "pocketwatch_warp", "pocketwatch_heal" }) do
+    AddPrefabPostInit(prefab, function(inst)
+        if not G.TheWorld.ismastersim then
+            return
+        end
+        local watch = inst.components.pocketwatch
+        local cast = watch.CastSpell
+        watch.CastSpell = function(component, doer, ...)
+            local protection = doer ~= nil and doer.components.rf_borrowed_time or nil
+            if protection ~= nil then
+                protection:ExpireDue()
+            end
+            local success, reason = cast(component, doer, ...)
+            if success and protection ~= nil then
+                if inst.prefab == "pocketwatch_heal" then
+                    protection:ResolveWatch(true)
+                elseif doer.sg ~= nil then
+                    -- The post-warp state emits this destination on landing. A successful cast alone is not enough.
+                    protection.backstep = doer.sg.statemem.warpback
+                end
+            end
+            return success, reason
+        end
+    end)
+end
 if type(AddRecipe2) == "function" then
+    LighterRecipe.Register(AddRecipe2, G.Ingredient, G.TECH.MAGIC_THREE, G.STRINGS)
     Terminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS)
+    AddPrefabPostInit("researchlab3", function(inst)
+        inst:AddTag(LighterRecipe.station_tag)
+    end)
     AddPrefabPostInit("vault_refiner_pedestal", function(inst)
         inst:AddTag(Terminal.station_tag)
     end)
@@ -113,6 +187,11 @@ end)
 
 local workshop_equipment = G.KnownModIndex and WorkshopEquipment.Register(G.KnownModIndex:GetModsToLoad()) or {}
 WorkshopEquipment.InstallExpansion(workshop_equipment, AddComponentPostInit)
+AddPrefabPostInit("bernie_big", function(inst)
+    if G.TheWorld.ismastersim then
+        LighterBernie.InstallBernie(inst)
+    end
+end)
 AddPrefabPostInit("abigail", function(inst)
     if G.TheWorld.ismastersim then
         Wreath.InstallAbigail(inst)
@@ -137,6 +216,11 @@ for prefab in G.pairs(Rules.supported) do
             end
             inst:AddComponent("rf_identity")
             inst:AddComponent("rf_history")
+            if inst.prefab == "lighter" then
+                LighterFuel.InstallItem(inst)
+                Lighter.InstallItem(inst)
+                InstallLighterAura(inst)
+            end
             BossHistory.InstallWeapon(inst)
             if workshop_equipment[inst.prefab] then
                 WorkshopEquipment.Install(inst)
@@ -159,7 +243,11 @@ for prefab in G.pairs(Rules.supported) do
             end
             Upgrade.OnSpawn(inst)
             Upgrade.Install(inst)
-            if not workshop_equipment[inst.prefab] and not Rules.upgrade_only[inst.prefab] then
+            if
+                not workshop_equipment[inst.prefab]
+                and not Rules.upgrade_only[inst.prefab]
+                and inst.prefab ~= "lighter"
+            then
                 Terminal.Prepare(inst)
             end
         end
@@ -170,9 +258,17 @@ AddPlayerPostInit(function(player)
     if not G.TheWorld.ismastersim then
         return
     end
+    player:AddComponent("rf_meteor_survey_receipt")
     Cosmetics.InstallPlayer(player)
     MeteorRefine.InstallPlayer(player)
     Wreath.InstallPlayer(player)
+    if player.prefab == "willow" then
+        Lighter.InstallPlayer(player)
+        LighterBernie.InstallPlayer(player)
+    end
+    if player.prefab == "wanda" then
+        player:AddComponent("rf_borrowed_time")
+    end
     if player.components.health ~= nil and player.components.inventory ~= nil then
         player:AddComponent("rf_vitality")
     end
@@ -203,6 +299,7 @@ if not G.TheNet:IsDedicated() then
         end)
     end
     local NativeHover = G.require("randomforge/presentation/native_hover")
+    AddClassPostConstruct("widgets/controls", G.require("randomforge/presentation/borrowed_time_hud"))
     AddClassPostConstruct("components/builder_replica", Terminal.InstallReplica)
     AddClassPostConstruct("widgets/redux/craftingmenu_ingredients", Terminal.InstallIngredientWidget)
     AddClassPostConstruct("widgets/itemtile", G.require("randomforge/presentation/item_tile"))

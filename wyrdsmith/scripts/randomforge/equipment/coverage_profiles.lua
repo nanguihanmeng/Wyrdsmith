@@ -21,6 +21,7 @@ return {
     ghostflowerhat = { adapter = "fixed_armor", durability = true },
     glasscutter = { adapter = "weapon", durability = true },
     hambat = { adapter = "weapon", durability = false },
+    lighter = { adapter = "weapon", durability = false },
     lunarplanthat = { adapter = "fixed_armor", durability = true, planar = true },
     nightstick = { adapter = "weapon", durability = false },
     nightsword = { adapter = "weapon", durability = true },

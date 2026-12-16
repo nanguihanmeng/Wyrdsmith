@@ -40,10 +40,14 @@ function Scheduler:Track(rock)
     end
 end
 
+function Scheduler:IsActive(rock)
+    return rock:IsValid() and rock.rf_meteor_loot == nil and not rock.rf_meteor_dropped
+end
+
 function Scheduler:CountActive()
     local count = 0
     for rock in pairs(self.active) do
-        if rock:IsValid() and rock.rf_meteor_loot == nil and not rock.rf_meteor_dropped then
+        if self:IsActive(rock) then
             count = count + 1
         end
     end
@@ -128,6 +132,7 @@ function Scheduler:TryLanding(day)
         end
         rock.Transform:SetPosition(point.x, 0, point.z)
         rock:SetMeteorFamily(point.family)
+        rock.rf_meteor_landing_day = day
         self:Track(rock)
         self:FinishAttempt()
         rock.SoundEmitter:PlaySound("dontstarve/common/meteor_impact")

@@ -50,11 +50,11 @@ local function read_damage(item, owner)
     end
     -- This is the same getter used by the combat path. It must not attack and
     -- its return value must not be rescaled or rounded here.
-    local ok, value = pcall(weapon.GetDamage, weapon, owner, nil)
+    local ok, value, special = pcall(weapon.GetDamage, weapon, owner, nil)
     if not ok or not finite(value) or value < 0 then
         return nil
     end
-    return value
+    return value, ok and special or nil
 end
 
 local function read_absorption(item)
@@ -104,10 +104,13 @@ local function pack_values(damage, absorption, planar, planar_damage)
 end
 
 function M.Sample(player, item)
-    local damage = read_damage(item, player)
+    local damage, special = read_damage(item, player)
     local absorption = read_absorption(item)
     local planar = read_planar(item, "planardefense", "GetDefense")
     local planar_damage = read_planar(item, "planardamage", "GetDamage")
+    if item.prefab == "lighter" and type(special) == "table" and finite(special.planar) and special.planar > 0 then
+        planar_damage = special.planar
+    end
     local defense = item.components and item.components.planardefense
     local identity = item.components and item.components.rf_identity
     local unscaled_defense = 0
@@ -374,21 +377,16 @@ function M.Request(item)
         if served then
             M._client_item = item
             M._client_time = t
-            M._client_pending = nil
         end
         return served
     end
 
-    -- A target change inside the 0.5s window is throttled, but the next tick
-    -- after the window is allowed to retry it once. The UI calls Request every
-    -- frame, so this is a bounded retry rather than an unbounded RPC loop.
+    -- The UI calls Request again while hovered. Skip requests inside the cooldown.
     if finite(M._client_time) and t - M._client_time < 0.5 then
-        M._client_pending = item
         return false
     end
     M._client_item = item
     M._client_time = t
-    M._client_pending = nil
     send_server("request", item)
     return true
 end
@@ -452,7 +450,6 @@ function M.Reset()
     M._local = nil
     M._client_item = nil
     M._client_time = nil
-    M._client_pending = nil
     M._client_player = nil
     M._client_world = nil
 end

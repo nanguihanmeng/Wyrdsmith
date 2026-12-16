@@ -2,7 +2,8 @@ local WreathRules = require("randomforge/equipment/wreath_rules")
 
 local M = {
     version = "strength-durability-1.1",
-    reforge_version = "reforge-durability-1.0",
+    reforge_version = "reforge-durability-1.1",
+    legacy_reforge_version = "reforge-durability-1.0",
     max_reforges = 10,
 }
 local RECOVERY_INTERVAL = 5
@@ -24,16 +25,56 @@ function M.ValidReforgeCount(count)
     return type(count) == "number" and count >= 1 and count <= M.max_reforges and count == math.floor(count)
 end
 function M.ReforgeCount(record)
-    return record and record.versions and record.versions.reforge_durability == M.reforge_version and record.reforges
+    return record and record.versions and M.IsReforgeVersion(record.versions.reforge_durability) and record.reforges
         or 0
 end
-function M.TracksProgress(record)
-    return M.Enabled(record) or M.ReforgeCount(record) > 0
+function M.IsReforgeVersion(version)
+    return version == M.reforge_version or version == M.legacy_reforge_version
 end
-function M.AdvanceReforge(record)
-    record.reforges = math.min(M.ReforgeCount(record) + 1, M.max_reforges)
+local fuel_or_spoilage = {
+    nightstick = true,
+    lighter = true,
+    hambat = true,
+    pocketwatch_weapon = true,
+    bugzapper = true,
+    rat_whip = true,
+    scallion_whip = true,
+}
+function M.HasReforgeGrowth(prefab)
+    return not fuel_or_spoilage[prefab]
+end
+function M.TracksProgress(record, prefab)
+    return M.Enabled(record) or (M.HasReforgeGrowth(prefab) and M.ReforgeCount(record) > 0)
+end
+local function growth_weight(count)
+    return count + math.max(0, count - 5)
+end
+function M.ReforgeGrowth(record, prefab)
+    if not M.HasReforgeGrowth(prefab) then
+        return 0
+    end
+    local count = M.ReforgeCount(record)
+    if count == 0 or record.versions.reforge_durability == M.legacy_reforge_version then
+        return count * 0.5
+    end
+    if count == M.max_reforges then
+        return 5
+    end
+    local pivot = record.reforge_legacy_count or 0
+    local prior = pivot * 0.5
+    local baseline = growth_weight(pivot)
+    return prior + (5 - prior) * (growth_weight(count) - baseline) / (growth_weight(M.max_reforges) - baseline)
+end
+function M.AdvanceReforge(record, prefab)
+    local count = M.ReforgeCount(record)
+    if count > 0 and count < M.max_reforges and record.versions.reforge_durability == M.legacy_reforge_version then
+        record.reforge_legacy_count = count
+    end
+    record.reforges = math.min(count + 1, M.max_reforges)
     record.versions.reforge_durability = M.reforge_version
-    record.durability = { schema = 1, percent = 1 }
+    if M.TracksProgress(record, prefab) then
+        record.durability = { schema = 1, percent = 1 }
+    end
 end
 function M.ValidProgress(data)
     return type(data) == "table"
@@ -79,7 +120,7 @@ local function capture(identity)
     return state
 end
 function M.CanApply(identity)
-    return not M.TracksProgress(identity.record) or capture(identity) ~= nil
+    return not M.TracksProgress(identity.record, identity.inst.prefab) or capture(identity) ~= nil
 end
 local function setmaximum(state, maximum)
     if state.kind == "armor" then
@@ -164,12 +205,13 @@ local function update_recovery(identity, state)
     end
 end
 function M.Apply(identity, wreath_capacity)
+    local tracks = M.TracksProgress(identity.record, identity.inst.prefab)
     local state = capture(identity)
     if state == nil then
-        return not M.TracksProgress(identity.record)
+        return not tracks
     end
     local c = state.component
-    state.active = M.TracksProgress(identity.record)
+    state.active = tracks
     if state.active and state.perish == nil and state.savewrapper == nil and type(c.OnSave) == "function" then
         state.original_save = c.OnSave
         state.savewrapper = function(component, ...)
@@ -192,13 +234,13 @@ function M.Apply(identity, wreath_capacity)
     end
     local strength = M.Enabled(identity.record) and M.Multiplier(identity.record.strength) or 1
     strength = wreath_capacity or strength
-    local maximum = state.base * (strength + 0.5 * M.ReforgeCount(identity.record))
+    local maximum = state.base * (strength + M.ReforgeGrowth(identity.record, identity.inst.prefab))
     local currentmax = state.kind == "armor" and c.maxcondition or c.total
     if currentmax ~= maximum then
         local percent = math.max(0, math.min(1, c:GetPercent()))
         setmaximum(state, maximum)
         -- Restore saved progress after both native components have loaded.
-        if not identity._durability_loading then
+        if percent > 0 and not identity._durability_loading then
             setpercent(state, percent)
         end
     end
@@ -245,7 +287,7 @@ function M.RefreshArmorBase(identity)
     M.Apply(identity)
 end
 function M.Save(identity, record)
-    if not M.TracksProgress(record) then
+    if not M.TracksProgress(record, identity.inst.prefab) then
         return record
     end
     local state = capture(identity)
@@ -255,14 +297,14 @@ function M.Save(identity, record)
     return record
 end
 function M.BeginLoad(identity)
-    identity._durability_loading = M.TracksProgress(identity.record)
+    identity._durability_loading = M.TracksProgress(identity.record, identity.inst.prefab)
 end
 function M.FinishLoad(identity)
     if not identity._durability_loading then
         return
     end
     identity._durability_loading = nil
-    if identity.inst:IsValid() and M.TracksProgress(identity.record) then
+    if identity.inst:IsValid() and M.TracksProgress(identity.record, identity.inst.prefab) then
         local state = capture(identity)
         if state ~= nil then
             setpercent(state, identity.record.durability.percent)

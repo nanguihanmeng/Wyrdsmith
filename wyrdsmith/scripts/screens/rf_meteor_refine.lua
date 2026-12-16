@@ -5,8 +5,10 @@ local Widget = require("widgets/widget")
 local Templates = require("widgets/redux/templates")
 local Rules = require("randomforge/equipment/quality_rules")
 local State = require("randomforge/equipment/identity_state")
+local LighterState = require("randomforge/equipment/lighter_state")
 local Refine = require("randomforge/refinement/slot_rules")
 local DisplayState = require("randomforge/presentation/display_state")
+local Language = require("randomforge/language")
 
 local PAGE_SIZE = 12
 local ScreenClass = Class(Screen, function(self, player, station, submit, craft)
@@ -144,7 +146,11 @@ function ScreenClass:SelectedCode()
     local melee_only = profile ~= nil and (profile.ratio ~= nil or profile.damage_bonus ~= nil)
     if
         profile ~= nil
-        and (not melee_only or not equipment:HasAnyTag("projectile", "rangedweapon", "pseudorangedweapon"))
+        and (not melee_only or equipment.prefab == "lighter" or not equipment:HasAnyTag(
+            "projectile",
+            "rangedweapon",
+            "pseudorangedweapon"
+        ))
         and (profile.effect == nil or not profile.effect.waterproof or equipment:HasTag("waterproofer"))
         and Refine.CanRefine(Rules.Adapter(equipment.prefab), old, code)
     then
@@ -178,6 +184,20 @@ function ScreenClass:DescribePreview(code, old)
         return "开启第 " .. -code .. " 槽 · 新槽为空"
     end
     local message = Refine.Describe(code)
+    local equipment = self.selected_equipment
+    local profile = Refine.Get(code)
+    if equipment.prefab == "lighter" then
+        local willow_only = self.player.prefab ~= "willow"
+        local melee_only = profile.damage_bonus ~= nil or profile.ratio ~= nil
+        if willow_only then
+            return message .. Language.Text(" · 薇洛持用时生效", " · Applies when wielded by Willow")
+        elseif melee_only then
+            message = message .. Language.Text(" · 近战形态生效", " · Melee form only")
+            if LighterState.Mode(self.player) == "lunar" then
+                return message
+            end
+        end
+    end
     if not self.numeric_preview then
         return message
     end
@@ -343,7 +363,7 @@ function ScreenClass:Hammer()
     self.pending = code < 0 and "unlock" or "refine"
     self.feedback = "正在精炼…"
     self:Refresh()
-    self.submit(self.station, self.selected_equipment, self.selected_ore, old, self.active_slot)
+    self.submit(self, self.station, self.selected_equipment, self.selected_ore, old, self.active_slot)
 end
 
 function ScreenClass:CraftCrystal(index)
@@ -352,13 +372,25 @@ function ScreenClass:CraftCrystal(index)
     end
     self.pending, self.feedback = "craft", "正在制作开槽晶体…"
     self:Refresh()
-    self.craft(self.station, index)
+    self.craft(self, self.station, index)
 end
 
-function ScreenClass:Result(ok)
-    if not self.pending then
+function ScreenClass:WaitFor(id)
+    self.request_id = id
+    self.request_timeout = self.inst:DoTaskInTime(8, function()
+        self.request_timeout = nil
+        self.request_id, self.pending = nil, nil
+        self.feedback = "尚未收到结果，请先检查装备和材料再提交。"
+        self:Refresh()
+    end)
+end
+
+function ScreenClass:Result(id, ok)
+    if self.pending == nil or self.request_id ~= id then
         return
     end
+    self.request_timeout:Cancel()
+    self.request_timeout, self.request_id = nil, nil
     local operation = self.pending
     self.pending = nil
     if ok and operation ~= "craft" then

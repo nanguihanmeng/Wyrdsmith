@@ -6,6 +6,7 @@ local Traits = require("randomforge/equipment/traits")
 local CoverageEffect = require("randomforge/equipment/coverage_effect")
 local WreathRules = require("randomforge/equipment/wreath_rules")
 local Wreath = require("randomforge/equipment/wraith_wreath")
+local Lighter = require("randomforge/equipment/willow_lighter")
 local MeteorRefine = require("randomforge/refinement/slot_rules")
 
 local Identity = Class(function(self, inst)
@@ -152,12 +153,14 @@ function Identity:Apply()
         effect = { component = weapon, original = weapon.GetDamage, factor = factor }
         effect.wrapper = function(component, ...)
             local damage, special = effect.original(component, ...)
-            if
-                effect.record == nil
-                or self.inst.components.weapon ~= component
-                or not self.inst:IsValid()
-                or self.inst:HasTag("broken")
-            then
+            if effect.record == nil or self.inst.components.weapon ~= component or not self.inst:IsValid() then
+                return damage, special
+            end
+            if self.inst.prefab == "lighter" then
+                local attacker, target = ...
+                return Lighter.GetDamage(self.inst, effect.record, attacker, target, damage, special)
+            end
+            if self.inst:HasTag("broken") then
                 return damage, special
             end
             local factor = effect.factor * MeteorRefine.DamageMultiplier(MeteorRefine.Find(effect.record, "mosaic"))

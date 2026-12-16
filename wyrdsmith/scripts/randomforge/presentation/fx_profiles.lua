@@ -93,8 +93,9 @@ end
 
 local list = {}
 
-local function weapon(prefab, shape, oy, ay, rx, orb_scale, trail_scale, adapter)
+local function weapon(id, prefab, shape, oy, ay, rx, orb_scale, trail_scale, adapter)
     list[#list + 1] = {
+        id = id,
         prefab = prefab,
         adapter = adapter or "weapon",
         kind = "weapon",
@@ -115,8 +116,9 @@ local function weapon(prefab, shape, oy, ay, rx, orb_scale, trail_scale, adapter
     }
 end
 
-local function armour(prefab, slot, shape, oy, w, h, tilt, period, points, scale)
+local function armour(id, prefab, slot, shape, oy, w, h, tilt, period, points, scale)
     list[#list + 1] = {
+        id = id,
         prefab = prefab,
         adapter = "fixed_armor",
         kind = "armor",
@@ -140,59 +142,60 @@ end
 -- 19 hand items. `wathgrithr_shield` is deliberately weapon-only even though
 -- its adapter is hybrid: the native hand symbol is the weapon anchor and the
 -- contract forbids stacking an armour sweep on the same item.
-weapon("spear", "polearm", -56, 22, 8, 0.082, 0.047)
-weapon("spear_wathgrithr", "polearm", -56, 22, 8, 0.082, 0.047)
-weapon("spear_wathgrithr_lightning", "polearm", -58, 23, 10, 0.086, 0.048)
-weapon("spear_wathgrithr_lightning_charged", "polearm", -58, 23, 10, 0.086, 0.048)
-weapon("trident", "polearm", -54, 21, 9, 0.084, 0.048)
-weapon("hambat", "club", -30, 13, 7, 0.074, 0.043)
-weapon("nightsword", "blade", -24, 11, 6, 0.070, 0.041)
-weapon("glasscutter", "blade", -22, 10, 5, 0.064, 0.038)
-weapon("sword_lunarplant", "blade", -25, 12, 6, 0.072, 0.042)
-weapon("voidcloth_scythe", "scythe", -52, 20, 9, 0.084, 0.047)
-weapon("batbat", "club", -26, 12, 6, 0.070, 0.041)
-weapon("nightstick", "club", -21, 10, 5, 0.064, 0.038)
-weapon("ruins_bat", "club", -28, 13, 7, 0.075, 0.044)
-weapon("shadow_battleaxe", "axe", -31, 14, 7, 0.077, 0.044)
-weapon("whip", "whip", -30, 15, 11, 0.072, 0.043)
-weapon("pocketwatch_weapon", "blade", -18, 9, 5, 0.060, 0.036)
-weapon("wortox_nabbag", "club", -29, 12, 6, 0.072, 0.042)
-weapon("boomerang", "boomerang", -15, 8, 6, 0.060, 0.034)
-weapon("wathgrithr_shield", "shield", -19, 8, 5, 0.062, 0.035, "hybrid")
+weapon(1, "spear", "polearm", -56, 22, 8, 0.082, 0.047)
+weapon(2, "spear_wathgrithr", "polearm", -56, 22, 8, 0.082, 0.047)
+weapon(3, "spear_wathgrithr_lightning", "polearm", -58, 23, 10, 0.086, 0.048)
+weapon(4, "spear_wathgrithr_lightning_charged", "polearm", -58, 23, 10, 0.086, 0.048)
+weapon(5, "trident", "polearm", -54, 21, 9, 0.084, 0.048)
+weapon(6, "hambat", "club", -30, 13, 7, 0.074, 0.043)
+weapon(7, "nightsword", "blade", -24, 11, 6, 0.070, 0.041)
+weapon(8, "glasscutter", "blade", -22, 10, 5, 0.064, 0.038)
+weapon(9, "sword_lunarplant", "blade", -25, 12, 6, 0.072, 0.042)
+weapon(10, "voidcloth_scythe", "scythe", -52, 20, 9, 0.084, 0.047)
+weapon(11, "batbat", "club", -26, 12, 6, 0.070, 0.041)
+weapon(12, "nightstick", "club", -21, 10, 5, 0.064, 0.038)
+weapon(13, "ruins_bat", "club", -28, 13, 7, 0.075, 0.044)
+weapon(14, "shadow_battleaxe", "axe", -31, 14, 7, 0.077, 0.044)
+weapon(15, "whip", "whip", -30, 15, 11, 0.072, 0.043)
+weapon(16, "pocketwatch_weapon", "blade", -18, 9, 5, 0.060, 0.036)
+weapon(17, "wortox_nabbag", "club", -29, 12, 6, 0.072, 0.042)
+weapon(18, "boomerang", "boomerang", -15, 8, 6, 0.060, 0.034)
+weapon(19, "wathgrithr_shield", "shield", -19, 8, 5, 0.062, 0.035, "hybrid")
 
 -- 23 head/body armour items. Head offsets are symbol-local around swap_hat;
 -- they are NOT height above the ground and must not add head height again.
 -- Native reference: hats.lua:959 follows swap_hat with offset (0,-100) for a
 -- shadow *below* the hat, so a small band around 0 is the symbol origin area.
-armour("armorwood", "body", "cuirass", -10, 26, 34, 0.16, 4.6, 6, 0.062)
-armour("armorgrass", "body", "cuirass", -8, 24, 30, 0.12, 4.2, 5, 0.058)
-armour("armormarble", "body", "plate", -12, 28, 40, 0.14, 3.8, 6, 0.064)
-armour("armordreadstone", "body", "plate", -12, 30, 44, 0.12, 3.4, 7, 0.068)
-armour("armor_lunarplant", "body", "plate", -12, 28, 42, 0.10, 3.6, 7, 0.066)
-armour("armor_lunarplant_husk", "body", "plate", -12, 28, 42, 0.10, 3.6, 7, 0.066)
-armour("armor_voidcloth", "body", "robe", -12, 26, 42, 0.08, 4.0, 6, 0.064)
-armour("armorwagpunk", "body", "exosuit", -10, 32, 44, 0.10, 3.2, 7, 0.070)
-armour("armorruins", "body", "plate", -10, 28, 38, 0.14, 4.4, 6, 0.064)
-armour("armor_sanity", "body", "boneplate", -12, 30, 40, 0.16, 4.8, 6, 0.066)
-armour("armor_bramble", "body", "bramble", -12, 28, 40, 0.18, 4.3, 6, 0.064)
-armour("armordragonfly", "body", "scaleplate", -10, 32, 44, 0.12, 3.9, 7, 0.068)
-armour("beehat", "head", "helm", 0, 24, 18, 0.10, 3.5, 5, 0.058)
-armour("cookiecutterhat", "head", "helm", 0, 24, 16, 0.08, 4.1, 5, 0.056)
-armour("dreadstonehat", "head", "helm", 0, 22, 25, 0.10, 3.3, 6, 0.062)
-armour("footballhat", "head", "helm", 0, 22, 16, 0.06, 4.7, 5, 0.056)
-armour("lunarplanthat", "head", "fullhelm", 0, 24, 28, 0.08, 3.7, 6, 0.062)
-armour("ruinshat", "head", "helm", 0, 24, 20, 0.08, 4.0, 5, 0.058)
-armour("voidclothhat", "head", "fullhelm", 0, 24, 30, 0.06, 3.6, 6, 0.062)
-armour("wagpunkhat", "head", "helm", 0, 26, 22, 0.10, 3.2, 6, 0.064)
-armour("wathgrithr_improvedhat", "head", "fullhelm", 0, 24, 22, 0.06, 3.9, 5, 0.060)
-armour("wathgrithrhat", "head", "helm", 0, 24, 18, 0.08, 4.5, 5, 0.058)
-armour("woodcarvedhat", "head", "carvedhelm", 0, 24, 20, 0.12, 4.8, 5, 0.058)
+armour(20, "armorwood", "body", "cuirass", -10, 26, 34, 0.16, 4.6, 6, 0.062)
+armour(21, "armorgrass", "body", "cuirass", -8, 24, 30, 0.12, 4.2, 5, 0.058)
+armour(22, "armormarble", "body", "plate", -12, 28, 40, 0.14, 3.8, 6, 0.064)
+armour(23, "armordreadstone", "body", "plate", -12, 30, 44, 0.12, 3.4, 7, 0.068)
+armour(24, "armor_lunarplant", "body", "plate", -12, 28, 42, 0.10, 3.6, 7, 0.066)
+armour(25, "armor_lunarplant_husk", "body", "plate", -12, 28, 42, 0.10, 3.6, 7, 0.066)
+armour(26, "armor_voidcloth", "body", "robe", -12, 26, 42, 0.08, 4.0, 6, 0.064)
+armour(27, "armorwagpunk", "body", "exosuit", -10, 32, 44, 0.10, 3.2, 7, 0.070)
+armour(28, "armorruins", "body", "plate", -10, 28, 38, 0.14, 4.4, 6, 0.064)
+armour(29, "armor_sanity", "body", "boneplate", -12, 30, 40, 0.16, 4.8, 6, 0.066)
+armour(30, "armor_bramble", "body", "bramble", -12, 28, 40, 0.18, 4.3, 6, 0.064)
+armour(31, "armordragonfly", "body", "scaleplate", -10, 32, 44, 0.12, 3.9, 7, 0.068)
+armour(32, "beehat", "head", "helm", 0, 24, 18, 0.10, 3.5, 5, 0.058)
+armour(33, "cookiecutterhat", "head", "helm", 0, 24, 16, 0.08, 4.1, 5, 0.056)
+armour(34, "dreadstonehat", "head", "helm", 0, 22, 25, 0.10, 3.3, 6, 0.062)
+armour(35, "footballhat", "head", "helm", 0, 22, 16, 0.06, 4.7, 5, 0.056)
+armour(36, "lunarplanthat", "head", "fullhelm", 0, 24, 28, 0.08, 3.7, 6, 0.062)
+armour(37, "ruinshat", "head", "helm", 0, 24, 20, 0.08, 4.0, 5, 0.058)
+armour(38, "voidclothhat", "head", "fullhelm", 0, 24, 30, 0.06, 3.6, 6, 0.062)
+armour(39, "wagpunkhat", "head", "helm", 0, 26, 22, 0.10, 3.2, 6, 0.064)
+armour(40, "wathgrithr_improvedhat", "head", "fullhelm", 0, 24, 22, 0.06, 3.9, 5, 0.060)
+armour(41, "wathgrithrhat", "head", "helm", 0, 24, 18, 0.08, 4.5, 5, 0.058)
+armour(42, "woodcarvedhat", "head", "carvedhelm", 0, 24, 20, 0.12, 4.8, 5, 0.058)
 
 local by_prefab, by_id = {}, {}
-for i, p in ipairs(list) do
-    p.id = i
+-- These IDs are sent over the network. Keep existing values when editing this list.
+for _, p in ipairs(list) do
+    assert(p.id > 0 and p.id <= 255 and by_id[p.id] == nil, "invalid or duplicate effect ID")
     by_prefab[p.prefab] = p
-    by_id[i] = p
+    by_id[p.id] = p
 end
 
 M.list = list
