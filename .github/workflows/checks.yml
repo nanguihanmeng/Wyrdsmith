@@ -19,6 +19,9 @@ jobs:
         run: |
           find wyrdsmith tests -name '*.lua' -print0 | xargs -0 -r -n 1 luac5.1 -p
           lua5.1 tests/rules.lua
+          lua5.1 tests/ledger.lua
+          lua5.1 tests/ledger_screen.lua
+          lua5.1 tests/ledger_transport.lua
       - name: Check formatting with StyLua 2.6.0
         run: |
           cargo install stylua --locked --version 2.6.0

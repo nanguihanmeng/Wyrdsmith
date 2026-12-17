@@ -74,6 +74,14 @@ function M.Publish(item, record, status, reforges)
     if not s then
         return
     end
+    if record and record.forger_id ~= nil then
+        record = Data.Copy(record)
+        if record then
+            record.forger_id = nil
+        else
+            status = "unavailable"
+        end
+    end
     local encoded = json.encode({ status = status, record = record, reforges = reforges })
     if #encoded > 8192 then
         encoded = json.encode({ status = "unavailable", reforges = reforges })
@@ -103,6 +111,13 @@ function M.Read(item)
         return nil, "unavailable"
     end
     local reforges = Durability.ValidReforgeCount(value.reforges) and value.reforges or nil
+    if value.status == "terminal" then
+        local copied = Data.Validate(value.record) and Data.Copy(value.record) or nil
+        if copied then
+            copied.forger, copied.day = nil, nil
+        end
+        return copied, "terminal", reforges
+    end
     if value.status ~= "known" then
         return nil, value.status == "unknown" and "unknown" or "unavailable", reforges
     end

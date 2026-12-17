@@ -13,11 +13,16 @@ local assets = {
 local function publish_history(inst)
     local record = inst._rf_forge_record.history
     local count = Durability.ReforgeCount(inst._rf_forge_record.identity)
-    if record == nil and count == 0 then
+    local terminal = inst._rf_forge_record.identity.terminal_forge == true
+    if not terminal and record == nil and count == 0 then
         return
     end
     local known = History.Validate(record)
-    local status = known and "known" or record == nil and "unknown" or "unavailable"
+    local status = terminal and "terminal" or known and "known" or record == nil and "unknown" or "unavailable"
+    if terminal and known then
+        record = History.Copy(record)
+        record.forger, record.day = nil, nil
+    end
     HistoryState.Publish(inst, known and record or nil, status, count > 0 and count or nil)
 end
 

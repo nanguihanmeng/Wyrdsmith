@@ -30,6 +30,11 @@ local frames = {}
 
 -- Single optional announcement sink. Replacing it never stacks listeners.
 local announcement_sink = nil
+local ledger_sink
+
+function M.SetLedgerSink(fn)
+    ledger_sink = fn
+end
 
 local function valid_entity(value)
     return type(value) == "table" and type(value.IsValid) == "function" and value:IsValid() == true
@@ -96,7 +101,8 @@ local function register_candidate(ctx, item, identity, recipe)
     end
     -- Keep each item's actual immutable history, including when another mod
     -- changes the player's display name during a multi-product build.
-    local snapshot = announcement_snapshot(item.components.rf_history)
+    local terminal = record.terminal_forge == true
+    local snapshot = not terminal and announcement_snapshot(item.components.rf_history) or {}
     local world_state = G.TheWorld and G.TheWorld.state
     if ctx.candidates == nil then
         ctx.candidates = {}
@@ -112,7 +118,8 @@ local function register_candidate(ctx, item, identity, recipe)
         strength = strength,
         forger = snapshot.forger,
         day = snapshot.day,
-        season = world_state and world_state.season,
+        season = not terminal and world_state and world_state.season or nil,
+        terminal = terminal or nil,
     }
     ctx.candidate_entities[index] = item
 end
@@ -124,11 +131,11 @@ local function collect_candidate(ctx, item, identity, recipe)
     register_candidate(ctx, item, identity, recipe)
 end
 
-function M.CompleteTerminal(player, item, recipe)
+function M.CompleteTerminal(_, item, recipe)
     local identity = item.components.rf_identity
     local history = item.components.rf_history
     if history ~= nil then
-        history:Capture(player)
+        history:Publish()
     end
     if announcement_sink ~= nil then
         local event = {}
@@ -163,6 +170,10 @@ local function assign_item(ctx, player, item, recipe)
     -- error path to a successful assignment or change its return value.
     if ctx ~= nil and announcement_sink ~= nil then
         pcall(collect_candidate, ctx, item, identity, recipe)
+    end
+    if ctx ~= nil and ledger_sink ~= nil then
+        ctx.ledger_items = ctx.ledger_items or {}
+        ctx.ledger_items[#ctx.ledger_items + 1] = item
     end
     return true
 end
@@ -299,6 +310,16 @@ function M.InstallBuilder(builder, native_do_build)
     -- the RNG draws, the materials, or the returned values. Only one short
     -- diagnostic is printed per submission batch.
     local function submit(ctx)
+        if ledger_sink ~= nil then
+            for _, item in ipairs(ctx.ledger_items or {}) do
+                if valid_entity(item) then
+                    local ok, reason = pcall(ledger_sink, item)
+                    if not ok then
+                        print("[Wyrdsmith] forge ledger submission: " .. tostring(reason))
+                    end
+                end
+            end
+        end
         local candidates = ctx.candidates
         local entities = ctx.candidate_entities
         ctx.candidates = nil

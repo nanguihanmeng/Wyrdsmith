@@ -55,7 +55,7 @@ local equipment = {
 local fuel_or_spoilage = { bugzapper = true, rat_whip = true, scallion_whip = true }
 
 function M.Register(enabled_mods)
-    local registered = {}
+    local registered, groups = {}, {}
     for _, mod in ipairs(enabled_mods) do
         for prefab, adapter in pairs(equipment[mod] or {}) do
             Rules.supported[prefab] = true
@@ -64,9 +64,12 @@ function M.Register(enabled_mods)
                 Rules.no_strength_durability[prefab] = true
             end
             registered[prefab] = true
+            if groups[prefab] == nil or mod < groups[prefab] then
+                groups[prefab] = mod
+            end
         end
     end
-    return registered
+    return registered, groups
 end
 
 function M.Install(inst)

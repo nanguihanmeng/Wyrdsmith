@@ -23,6 +23,25 @@
 - **显示快照。** `prefabs/rf_display_state.lua` 声明的网络字段，和 `presentation/display_state.lua` 的写入与读取、`tooltip.lua` 的格式化共同生效。普通伤害、普通防护、位面防护、位面伤害和未缩放防护是独立数值。外观 ID 由 `fx_profiles.lua` 显式定义，已有编号继续指向同一装备。
 - **战斗打火机。** 两种配方共用原版 `lighter` 和原版皮肤池。暗影操控器配方在制作时写入身份，已有合法身份的打火机继续按战斗版加载。精炼记录由打火机的伤害入口结算位面加成。归零、落地和转手会使旧的弹体与燃料周期内的连击失效。空机存档在载入各组件之前识别身份，以保留本体。复燃重建点火组件并恢复原版技能表现。持用和落地时调用魔术帽原生 `tophat_shadow_fx`，命中特效使用 `anim/rf_lighter_visuals.zip` 和 `sound/wyrdsmith_lighter.fev/.fsb`。
 
+## 现世神兵录
+
+- 配方、翻阅和图鉴范围见 [ledger_book.lua](wyrdsmith/scripts/randomforge/history/ledger_book.lua)。布局与按钮见 [书页界面](wyrdsmith/scripts/screens/rf_forge_ledger.lua)。
+- 排序与时间边界见 [ledger_tables.lua](wyrdsmith/scripts/randomforge/history/ledger_tables.lua)，保留每个品质强度组合前十的原因见 [ledger_pool.lua](wyrdsmith/scripts/randomforge/history/ledger_pool.lua)。更新倍率规则后，地表重启时用当前规则重算已公示榜。新成绩仍在七日更新时公开。
+- [世界组件](wyrdsmith/scripts/components/rf_forge_ledger.lua)保存历史池、候选与公示快照。[分片同步](wyrdsmith/scripts/randomforge/history/ledger_transport.lua)分开发送已公示榜与待更新候选。作者账号留在服务端，客户端只接收本人高亮标志。
+- 洞穴首次同步历史榜时记录当前期次。曾同步过榜单的洞穴若错过公示，会在之后收到完整快照时补发当期消息，同一期次只发一次。已有合格锻造履历和日期的装备缺少显示名时，榜单显示「锻造者不详」。
+
+从仓库根目录运行 `lua5.1 tests/ledger.lua`、`lua5.1 tests/ledger_screen.lua` 和 `lua5.1 tests/ledger_transport.lua`，分别验证榜单规则、图鉴界面和分片同步。CI 也会执行这三项测试。
+
+前台实测使用隔离世界，操作见下方步骤及[贡献指南](CONTRIBUTING.md#怎么验证和写-pr)。
+
+### 隔离世界回归
+
+1. 在新世界制作一本神兵录和两件同种装备。将书放入原版书柜再取回，从物品栏右键翻阅。检查书签、翻页及返回位置。
+2. 用两个账号制作同类装备，各自只应看到自己的作者名被高亮。即使名字相同，也按实际锻造账号区分。没有账号记录的旧装备维持普通颜色。
+3. 用更新前的旧装备分别试缺料和成功复铸，再次复铸沿用原榜单身份。新终局锻造成品排除入榜并省略个人锻造字段。
+4. 地表和洞穴各留一名玩家，一起等到下一次七日公示。两端应看到相同的更新日和名次，聊天栏各收到一条无落款公示。用各自持有的装备对照悬停名次。洞穴日切后才送达的候选如果被地表接纳，应等待下一期。隔离档重启后核对名次和闪标。
+5. 在隔离候选改变倍率曲线并重启，确认已公示装备按新倍率重排，原品质、强度和履历可继续读回。NEW 只标有变化的榜，成功打开后消除。
+
 ## 本地检查
 
 仓库根目录运行 `lua5.1 tests/rules.lua` 和 `stylua --check --config-path stylua.toml wyrdsmith tests`。这两项无需安装游戏。涉及原生动作、存档恢复或分片通信时，继续按贡献指南在隔离世界确认对应场景。
