@@ -269,6 +269,25 @@ function M.ValidateRecord(record, prefab)
     if record.source ~= "crafting" then
         return false, "unknown source"
     end
+    if
+        record.terminal_forge ~= nil
+        and (record.terminal_forge ~= true or record.quality ~= 8 or record.strength ~= 10 or record.ledger_id ~= nil)
+    then
+        return false, "invalid terminal forge identity"
+    end
+    if record.ledger_checked ~= nil and type(record.ledger_checked) ~= "boolean" then
+        return false, "invalid forge ledger check"
+    end
+    if record.ledger_id ~= nil or record.ledger_day ~= nil then
+        if
+            type(record.ledger_id) ~= "string"
+            or #record.ledger_id > 72
+            or record.ledger_id:match("^[%w_%-]+$") == nil
+            or not integer(record.ledger_day, 1, 2147483647)
+        then
+            return false, "invalid forge ledger identity"
+        end
+    end
     if not M.IsKnownVersions(record) then
         return false, "unknown rules"
     end

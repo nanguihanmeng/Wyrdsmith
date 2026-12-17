@@ -166,6 +166,10 @@ function M.Transfer(source, target)
 
     -- Re-encode: same quality/strength, target prefab profile. No RNG.
     local record = Rules.NewRecord(old.quality, old.strength, target.prefab)
+    record.terminal_forge = old.terminal_forge
+    record.ledger_id = old.ledger_id
+    record.ledger_day = old.ledger_day
+    record.ledger_checked = old.ledger_checked
     record.meteor_refine = old.meteor_refine
     record.meteor_refine2 = old.meteor_refine2
     record.meteor_refine3 = old.meteor_refine3

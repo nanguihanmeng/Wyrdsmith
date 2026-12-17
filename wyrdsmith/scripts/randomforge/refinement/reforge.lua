@@ -406,6 +406,13 @@ function M.Restore(action)
         for _, unit in ipairs(reserved) do
             unit:Remove()
         end
+        local ledger = TheWorld.components.rf_forge_ledger
+        if ledger ~= nil then
+            local recorded, reason = pcall(ledger.Record, ledger, remnant and product or input, true)
+            if not recorded then
+                print("[Wyrdsmith] forge ledger reforge submission: " .. tostring(reason))
+            end
+        end
         if identity then
             local published, reason = pcall(identity.Publish, identity)
             if not published then

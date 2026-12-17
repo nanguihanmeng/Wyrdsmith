@@ -5,6 +5,7 @@
 -- 陨石调度、矿系、台词和地形见 meteors/；地面动画与矿物图集从 prefabs/rf_meteor.lua 加载。
 -- 暗影操控器开槽与精炼、炼金引擎复铸见 refinement/；晶体和玉佩资产由各自 prefab 声明。
 -- 履历与猎迹见 history/；悬停、公告、槽位图标和逆天特效见 presentation/。
+-- 现世神兵录从 history/ledger_book.lua 注册，跨界结果见 ledger_transport.lua，存档见 rf_forge_ledger 组件。
 -- 第三方装备启用条件见 compat/workshop_equipment.lua；升格事件从 history/boss_history.lua 接入。
 -- 客户端精炼面板见 scripts/screens/rf_meteor_refine.lua，专服结果由对应动作的 RPC 返回。
 
@@ -35,9 +36,11 @@ local Meteor = G.require("randomforge/meteors/registration")
 local InstallMeteorSurvey = G.require("randomforge/meteors/survey_actions")
 local MeteorRefine = G.require("randomforge/refinement/meteor_refinement")
 local RegisterRefinementActions = G.require("randomforge/refinement/register_actions")
+local LedgerBook = G.require("randomforge/history/ledger_book")
 
 PrefabFiles = { "rf_item_state", "rf_ultimate_fx", "rf_history_state", "rf_display_state", Reforge.prefab }
 PrefabFiles[#PrefabFiles + 1] = "rf_lighter_fx"
+PrefabFiles[#PrefabFiles + 1] = LedgerBook.prefab
 if not G.TheNet:IsDedicated() then
     Assets = {
         Asset("ATLAS", "images/rf_slot_dots.xml"),
@@ -185,7 +188,31 @@ AddPrefabPostInit("twinmanager", function(inst)
     end
 end)
 
-local workshop_equipment = G.KnownModIndex and WorkshopEquipment.Register(G.KnownModIndex:GetModsToLoad()) or {}
+local enabled_mods = G.KnownModIndex and G.KnownModIndex:GetModsToLoad() or {}
+local workshop_equipment, workshop_groups = WorkshopEquipment.Register(enabled_mods)
+LedgerBook.Register({
+    AddAction = AddAction,
+    AddClientModRPCHandler = AddClientModRPCHandler,
+    AddComponentAction = AddComponentAction,
+    AddModRPCHandler = AddModRPCHandler,
+    AddPrefabPostInit = AddPrefabPostInit,
+    AddRecipe2 = AddRecipe2,
+    AddShardModRPCHandler = AddShardModRPCHandler,
+    AddStategraphActionHandler = AddStategraphActionHandler,
+    GetClientModRPC = GetClientModRPC,
+    GetModRPC = GetModRPC,
+    GetShardModRPC = GetShardModRPC,
+    RegisterInventoryItemAtlas = RegisterInventoryItemAtlas,
+    SendModRPCToClient = SendModRPCToClient,
+    SendModRPCToServer = SendModRPCToServer,
+    SendModRPCToShard = SendModRPCToShard,
+}, workshop_groups)
+Crafting.SetLedgerSink(function(item)
+    local ledger = G.TheWorld.components.rf_forge_ledger
+    if ledger ~= nil then
+        ledger:Record(item, false)
+    end
+end)
 WorkshopEquipment.InstallExpansion(workshop_equipment, AddComponentPostInit)
 AddPrefabPostInit("bernie_big", function(inst)
     if G.TheWorld.ismastersim then
@@ -299,12 +326,17 @@ if not G.TheNet:IsDedicated() then
         end)
     end
     local NativeHover = G.require("randomforge/presentation/native_hover")
+    local LedgerClient = G.require("randomforge/presentation/ledger_client")
+    Assets[#Assets + 1] = Asset("ATLAS", LedgerBook.atlas)
+    Assets[#Assets + 1] = Asset("IMAGE", "images/rf_forge_ledger_ui.tex")
+    Assets[#Assets + 1] = Asset("ANIM", "anim/cookbook_newrecipe.zip")
     AddClassPostConstruct("widgets/controls", G.require("randomforge/presentation/borrowed_time_hud"))
     AddClassPostConstruct("components/builder_replica", Terminal.InstallReplica)
     AddClassPostConstruct("widgets/redux/craftingmenu_ingredients", Terminal.InstallIngredientWidget)
     AddClassPostConstruct("widgets/itemtile", G.require("randomforge/presentation/item_tile"))
     AddClassPostConstruct("widgets/itemtile", function(tile)
         NativeHover.InstallTile(tile)
+        LedgerClient.InstallTile(tile)
     end)
     AddClassPostConstruct("widgets/hoverer", function(hoverer)
         NativeHover.InstallHoverer(hoverer)

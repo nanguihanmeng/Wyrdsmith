@@ -300,6 +300,7 @@ function M.Prepare(item)
         then
             error(denied, 0)
         end
+        id.record.terminal_forge = true
         if not M.CanUse(player, ctx.builder.current_prototyper) then
             error(denied, 0)
         end
