@@ -1,6 +1,6 @@
 local Tables = require("randomforge/history/ledger_tables")
-local Rules = require("randomforge/equipment/quality_rules")
 local Pool = require("randomforge/history/ledger_pool")
+local Terminal = require("randomforge/crafting/terminal_forge")
 
 local Ledger = Class(function(self, inst)
     self.inst = inst
@@ -24,33 +24,19 @@ end
 function Ledger:Record(item, from_reforge)
     local identity = item.components.rf_identity
     local record = identity and identity.record
-    if
-        record == nil
-        or identity:IsQuarantined()
-        or record.ledger_id
-        or record.terminal_forge
-        or from_reforge and record.ledger_checked
-    then
+    if record == nil or identity:IsQuarantined() or record.ledger_id or record.terminal_forge then
         return false
     end
-    if from_reforge then
-        record.ledger_checked = true
-    end
-
     local history = item.components.rf_history
     history = history and history.record
+    -- Older builds also wrote ledger_checked for failed attempts. Only an ID proves submission.
     if history == nil or not history.complete then
         return false
     end
     local prefab = Tables.Board(item.prefab)
     -- Old terminal forge items share the ordinary source flag and are always 8/10.
-    if
-        from_reforge
-        and record.quality == 8
-        and record.strength == 10
-        and prefab ~= "lighter"
-        and Rules.IsCraft({ prefab = prefab }, AllRecipes[prefab])
-    then
+    if from_reforge and record.quality == 8 and record.strength == 10 and Terminal.HasRecipe(prefab) then
+        record.ledger_checked = true
         return false
     end
 
@@ -58,29 +44,37 @@ function Ledger:Record(item, from_reforge)
     local today = self:Today()
     local elapsed = self.inst.state.time
     elapsed = type(elapsed) == "number" and elapsed >= 0 and elapsed < 1 and elapsed or 0
-    self.serial = self.serial + 1
-    local id = string.format("%s-%010d", shard, self.serial)
+    local serial = self.serial + 1
+    local id = string.format("%s-%010d", shard, serial)
     local row =
         Tables.Row(id, record.quality, record.strength, history.forger, history.day, today, elapsed, history.forger_id)
     if row == nil then
         return false
     end
 
+    local changed
     if self.inst.ismastershard then
-        if self:Receive(prefab, row) and self.on_candidate then
-            self.on_candidate(prefab)
-        end
+        changed = self:Receive(prefab, row)
     else
         local pool = self.outbox[prefab] or {}
-        if Pool.Admit(pool, row) then
+        changed = Pool.Admit(pool, row)
+        if changed then
             self.outbox[prefab] = pool
-            if self.flush ~= nil then
-                self.flush()
-            end
         end
     end
+    self.serial = serial
     record.ledger_id = id
     record.ledger_day = today
+    if from_reforge then
+        record.ledger_checked = true
+    end
+    if changed then
+        if self.inst.ismastershard and self.on_candidate then
+            self.on_candidate(prefab)
+        elseif not self.inst.ismastershard and self.flush then
+            self.flush()
+        end
+    end
     return true
 end
 

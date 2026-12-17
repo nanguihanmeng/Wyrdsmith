@@ -79,4 +79,100 @@ local restored = Ledger({ ismastershard = true, state = { cycles = 7 } })
 restored:OnLoad({ schema = 2, curve = curve, archive = { spear = pool }, published = { spear = published } })
 assert(restored.published.spear[1].id == "old-1" and restored.updates.spear)
 Rules.Multiplier = original
+
+local Terminal = require("randomforge/crafting/terminal_forge")
+local Workshop = require("randomforge/compat/workshop_equipment")
+local workshop_prefab = "medal_tentaclespike"
+AllRecipes = {
+    spear = { name = "spear", product = "spear" },
+    [workshop_prefab] = { name = workshop_prefab, product = workshop_prefab },
+}
+Terminal.Register(function(name, _, _, config)
+    AllRecipes[name] = config
+    return config
+end, function(prefab)
+    return prefab
+end, {}, { NAMES = {}, RECIPE_DESC = {} })
+Workshop.Register({ "workshop-1909182187" })
+assert(Terminal.HasRecipe("spear") and not Terminal.HasRecipe(workshop_prefab))
+
+TheShard = {
+    GetShardId = function()
+        return "1"
+    end,
+}
+local function legacy_item(prefab, q, s, forger)
+    local identity = { quality = q, strength = s, ledger_checked = true }
+    local history = History.New(forger, 1)
+    return {
+        prefab = prefab,
+        components = {
+            rf_identity = {
+                record = identity,
+                IsQuarantined = function()
+                    return false
+                end,
+            },
+            rf_history = { record = history },
+        },
+    },
+        identity,
+        history
+end
+
+local ledger = Ledger({ ismastershard = true, state = { cycles = 7 } })
+local old, identity, history = legacy_item(workshop_prefab, 8, 10)
+history.day = nil
+assert(not ledger:Record(old, true) and ledger.serial == 0 and identity.ledger_id == nil)
+history.day = 1
+history.forger_id = "KU_owner"
+assert(ledger:Record(old, true) and ledger.serial == 1 and identity.ledger_id ~= nil)
+assert(not ledger:Record(old, true) and ledger.serial == 1)
+local unnamed = ledger.candidates[workshop_prefab][1]
+local unnamed_view = Tables.ReadView(Tables.View({ unnamed }, "KU_owner"))
+assert(unnamed_view[1].forger == nil and unnamed_view[1].mine)
+
+local failed, failed_identity, failed_history = legacy_item("spear", 7, 8, "Smith")
+failed_identity.ledger_checked = nil
+failed_history.forger = false
+assert(not ledger:Record(failed, true) and ledger.serial == 1 and failed_identity.ledger_checked == nil)
+failed_history.forger = "Smith"
+assert(ledger:Record(failed, true) and ledger.serial == 2)
+local ambiguous = legacy_item("spear", 8, 10, "Smith")
+assert(not ledger:Record(ambiguous, true) and ledger.serial == 2)
+
+for _, damaged in ipairs({ 17, { false } }) do
+    restored:OnLoad({
+        schema = 2,
+        curve = "older-curve",
+        archive = { spear = { ["8:10"] = { author } } },
+        published = { spear = damaged },
+    })
+    assert(restored.published.spear[1].id == author.id and restored.updates.spear)
+end
+
+local HistoryState = require("randomforge/history/history_state")
+local payload_status
+json = {
+    encode = function(payload)
+        assert(payload.record == nil)
+        payload_status = payload.status
+        return "payload"
+    end,
+}
+local invalid_history = History.New("Smith", 1)
+invalid_history.forger_id = false
+HistoryState.Publish({
+    _rf_history_entity = {
+        IsValid = function()
+            return true
+        end,
+        _payload = {
+            value = function()
+                return "payload"
+            end,
+        },
+    },
+}, invalid_history, "known")
+assert(payload_status == "unavailable")
 print("RF_LEDGER_RULES_PASS")

@@ -28,6 +28,7 @@
 - 配方、翻阅和图鉴范围见 [ledger_book.lua](wyrdsmith/scripts/randomforge/history/ledger_book.lua)。布局与按钮见 [书页界面](wyrdsmith/scripts/screens/rf_forge_ledger.lua)。
 - 排序与时间边界见 [ledger_tables.lua](wyrdsmith/scripts/randomforge/history/ledger_tables.lua)，保留每个品质强度组合前十的原因见 [ledger_pool.lua](wyrdsmith/scripts/randomforge/history/ledger_pool.lua)。更新倍率规则后，地表重启时用当前规则重算已公示榜。新成绩仍在七日更新时公开。
 - [世界组件](wyrdsmith/scripts/components/rf_forge_ledger.lua)保存历史池、候选与公示快照。[分片同步](wyrdsmith/scripts/randomforge/history/ledger_transport.lua)分开发送已公示榜与待更新候选。作者账号留在服务端，客户端只接收本人高亮标志。
+- 洞穴首次同步历史榜时记录当前期次。曾同步过榜单的洞穴若错过公示，会在之后收到完整快照时补发当期消息，同一期次只发一次。已有合格锻造履历和日期的装备缺少显示名时，榜单显示「锻造者不详」。
 
 从仓库根目录可运行 `lua5.1 tests/ledger.lua` 与 `lua5.1 tests/ledger_screen.lua`。CI 会执行两项。
 

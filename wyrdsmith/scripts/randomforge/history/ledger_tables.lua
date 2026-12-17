@@ -39,7 +39,7 @@ function M.Row(id, q, s, forger, day, order_day, elapsed, forger_id)
         return nil
     end
     local name = History.SanitizeName(forger)
-    if name == nil then
+    if forger ~= nil and name == nil then
         return nil
     end
     return {
@@ -85,7 +85,7 @@ function M.ReadView(rows)
                 type(row) == "table"
                 and Rules.IsValid(row.quality, row.strength)
                 and M.ValidDay(row.day)
-                and History.SanitizeName(row.forger) ~= nil
+                and (row.forger == nil or History.SanitizeName(row.forger) ~= nil)
             then
                 view[#view + 1] = {
                     quality = row.quality,
@@ -163,11 +163,17 @@ end
 
 function M.SameRanking(a, b)
     a, b = a or {}, b or {}
-    if #a ~= #b then
+    if type(a) ~= "table" or type(b) ~= "table" or #a ~= #b then
         return false
     end
     for index, row in ipairs(a) do
-        if row.id ~= b[index].id or row.score ~= b[index].score then
+        local previous = b[index]
+        if
+            type(row) ~= "table"
+            or type(previous) ~= "table"
+            or row.id ~= previous.id
+            or row.score ~= previous.score
+        then
             return false
         end
     end

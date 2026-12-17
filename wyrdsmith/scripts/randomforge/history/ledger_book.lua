@@ -8,6 +8,9 @@ local M = {
 }
 
 function M.Register(api, workshop)
+    if type(api.AddRecipe2) ~= "function" then
+        return
+    end
     local catalog = { items = {}, by_prefab = {} }
     for prefab in pairs(Rules.supported) do
         local entry = { prefab = prefab, kind = Rules.Adapter(prefab), group = workshop[prefab] or "" }

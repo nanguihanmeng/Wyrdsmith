@@ -76,7 +76,11 @@ function M.Publish(item, record, status, reforges)
     end
     if record and record.forger_id ~= nil then
         record = Data.Copy(record)
-        record.forger_id = nil
+        if record then
+            record.forger_id = nil
+        else
+            status = "unavailable"
+        end
     end
     local encoded = json.encode({ status = status, record = record, reforges = reforges })
     if #encoded > 8192 then

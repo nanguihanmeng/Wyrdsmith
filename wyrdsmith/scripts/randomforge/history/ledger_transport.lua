@@ -75,12 +75,20 @@ function M.Install(api, catalog)
             to_client(player, "notice", state.published_day, changes)
         end
     end
+    local function notice_cave(state, day, should_notify)
+        if Tables.ValidDay(day) and day > (state.noticed_day or 0) then
+            state.noticed_day = day
+            if should_notify then
+                notify(state)
+            end
+        end
+    end
     local function peers(fn)
         for shard in pairs(Shard_GetConnectedShards and Shard_GetConnectedShards() or {}) do
             fn(shard)
         end
     end
-    local function send_board(state, destination)
+    local function send_board(state, destination, is_publication)
         local boards = {}
         for prefab in pairs(state.published) do
             boards[prefab] = true
@@ -104,7 +112,7 @@ function M.Install(api, catalog)
                 json.encode(state.candidates[prefab] or {})
             )
         end
-        to_shard(destination, "finish", state.published_day)
+        to_shard(destination, "finish", state.published_day, is_publication)
     end
 
     local function sync_pending(state, prefab)
@@ -233,13 +241,16 @@ function M.Install(api, catalog)
             end
         end
     end)
-    api.AddShardModRPCHandler(namespace, "finish", function(source, day)
+    api.AddShardModRPCHandler(namespace, "finish", function(source, day, is_publication)
         local state = ledger()
         local sync = state and state.ledger_sync
         if sync and tostring(source) == target and sync.day == day and sync.received == sync.count then
+            local was_synced = state.synced_curve ~= nil or state.published_day > 0
             state.published_day, state.published, state.updates = day, sync.boards, sync.updates
             state.candidates, state.candidate_revision, state.synced_curve = sync.candidates, sync.revision, sync.curve
             state.ledger_sync = nil
+            -- A first catch-up establishes the baseline. Later snapshots can deliver a missed notice.
+            notice_cave(state, day, was_synced or is_publication == true)
             if state.flush and next(state.outbox) ~= nil then
                 state.flush()
             end
@@ -247,16 +258,8 @@ function M.Install(api, catalog)
     end)
     api.AddShardModRPCHandler(namespace, "notice", function(source, day)
         local state = ledger()
-        if
-            state
-            and not state.inst.ismastershard
-            and tostring(source) == target
-            and Tables.ValidDay(day)
-            and state.published_day == day
-            and day > (state.noticed_day or 0)
-        then
-            state.noticed_day = day
-            notify(state)
+        if state and not state.inst.ismastershard and tostring(source) == target and state.published_day == day then
+            notice_cave(state, day, true)
         end
     end)
 
@@ -275,7 +278,7 @@ function M.Install(api, catalog)
                 if day then
                     notify(state)
                     peers(function(shard)
-                        send_board(state, shard)
+                        send_board(state, shard, true)
                         to_shard(shard, "notice", day)
                     end)
                 end

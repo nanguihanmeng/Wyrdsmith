@@ -302,7 +302,12 @@ function LedgerScreen:DrawBoard()
         widgets[3]:SetString(result and tostring(result.strength) or "")
         widgets[4]:SetString(result and string.format("×%.2f", result.score) or "")
         local author, date = widgets[5], widgets[6]
-        author:SetTruncatedString(result and result.forger or "", 184, 64, true)
+        author:SetTruncatedString(
+            result and (result.forger or text_for("锻造者不详", "Unknown forger")) or "",
+            184,
+            64,
+            true
+        )
         date:SetString(result and string.format(text_for("· 第 %d 天", "· Day %d"), result.day) or "")
         local author_width, date_width = author:GetRegionSize(), date:GetRegionSize()
         author:SetPosition(widgets.credit_x + author_width / 2, widgets.credit_y)

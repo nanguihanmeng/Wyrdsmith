@@ -97,6 +97,10 @@ function M.Register(add_recipe, ingredient, tech, strings)
     end
 end
 
+function M.HasRecipe(prefab)
+    return entries[prefix .. prefab] ~= nil
+end
+
 function M.CanCraft(builder, recipe)
     if
         not builder:CanLearn(recipe.name)
