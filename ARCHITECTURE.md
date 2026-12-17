@@ -30,7 +30,7 @@
 - [世界组件](wyrdsmith/scripts/components/rf_forge_ledger.lua)保存历史池、候选与公示快照。[分片同步](wyrdsmith/scripts/randomforge/history/ledger_transport.lua)分开发送已公示榜与待更新候选。作者账号留在服务端，客户端只接收本人高亮标志。
 - 洞穴首次同步历史榜时记录当前期次。曾同步过榜单的洞穴若错过公示，会在之后收到完整快照时补发当期消息，同一期次只发一次。已有合格锻造履历和日期的装备缺少显示名时，榜单显示「锻造者不详」。
 
-从仓库根目录可运行 `lua5.1 tests/ledger.lua` 与 `lua5.1 tests/ledger_screen.lua`。CI 会执行两项。
+从仓库根目录运行 `lua5.1 tests/ledger.lua`、`lua5.1 tests/ledger_screen.lua` 和 `lua5.1 tests/ledger_transport.lua`，分别验证榜单规则、图鉴界面和分片同步。CI 也会执行这三项测试。
 
 前台实测使用隔离世界，操作见下方步骤及[贡献指南](CONTRIBUTING.md#怎么验证和写-pr)。
 
