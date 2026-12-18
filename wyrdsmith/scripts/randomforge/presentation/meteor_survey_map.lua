@@ -40,9 +40,11 @@ function M.Attach(screen)
         markers[index] = marker
     end
     local function position()
+        -- Match the current viewport used by native map decorations.
+        local width, height = TheSim:GetScreenSize()
         for index, row in ipairs(result.rows) do
             local x, y = screen.minimap:WorldPosToMapPos(row.x, row.z, 0)
-            markers[index]:SetPosition(screen:MapPosToWidgetPos(Vector3(x, y, 0)))
+            markers[index]:SetPosition(x * width / 2, y * height / 2)
         end
     end
     local update = screen.OnUpdate
