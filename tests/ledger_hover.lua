@@ -167,4 +167,27 @@ hover(first)
 TheWorld = { ismastersim = false }
 advance(4.5)
 assert(dispatched == 4 and Client.RankLine(third.item) == nil, "world changes stop old retries and hide old ranks")
+
+TheWorld = { ismastersim = true, components = { rf_forge_ledger = state } }
+local rolled = equip_slot(4, 1)
+state.published_day, state.view_epoch = 15, 0
+Client.Receive("updates", 15, "{}", 0)
+advance(5)
+hover(rolled)
+assert(rolled.tooltip:find("1", 1, true))
+state.published_day, state.view_epoch, rolled.item.status = 8, 1, 3
+assert(Client.Receive("updates", 8, "{}", 1), "a new ground context can go back to an earlier day")
+assert(rolled.tooltip == nil, "the old tooltip clears during rollback synchronization")
+assert(not Client.Receive("updates", 15, "{}", 0), "a late pre-rollback notice is ignored")
+Client.Receive("rank", rolled.item, 1, 15, 0)
+assert(rolled.tooltip == nil, "a late pre-rollback rank cannot refill the cache")
+advance(5.5)
+assert(rolled.tooltip:find("3", 1, true), "the current item receives its recovered rank")
+
+state.view_epoch, rolled.item.status = 2, 2
+advance(11)
+Client.Focus(rolled.item)
+assert(rolled.tooltip:find("2", 1, true), "a new rank context is also discovered without a prior notice")
+Client.Receive("rank", rolled.item, 3, 8, 1)
+assert(rolled.tooltip:find("2", 1, true), "an old epoch is ignored even at the same publication day")
 print("RF_LEDGER_HOVER_PASS")

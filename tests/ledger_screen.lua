@@ -140,6 +140,14 @@ assert(screen.damage.shown and screen.headers[1][4].value == "防护倍率" and 
 assert(screen.rows[1][5].ink[1] == 0.48 and screen.rows[1][5].value == "A" and screen.rows[1][6].ink[1] == 0.21)
 screen.damage.onclick()
 assert(screen.headers[2][4].value == "伤害倍率")
+local previous_request = screen.request
+screen:RefreshBoard()
+assert(screen.metric == "weapon" and screen.waiting and #screen.results == 0)
+assert(screen.request ~= previous_request and control.request[4] == "wathgrithr_shield")
+assert(
+    not screen:Board(previous_request, "wathgrithr_shield", 7, {}),
+    "an older request cannot replace the refreshed board"
+)
 screen.back.onclick()
 assert(screen.category == "fixed_armor")
 screen.tabs.fixed_armor.onclick()

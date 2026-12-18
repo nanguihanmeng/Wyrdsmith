@@ -17,6 +17,8 @@ local Ledger = Class(function(self, inst)
     self.recovery_pool = {}
     self.recovery = Recovery.New()
     self.recovery_sources = {}
+    self.run_key = Recovery.RunKey(self)
+    self.view_epoch = 0
     self.curve = Pool.Curve()
     self.synced_curve = nil
     self.candidate_revision = 0
@@ -77,12 +79,8 @@ function Ledger:Record(item, from_reforge)
     local elapsed = self.inst.state.time
     elapsed = type(elapsed) == "number" and elapsed >= 0 and elapsed < 1 and elapsed or 0
     local serial = self.serial + 1
-    local id = string.format("%s-%010d", shard, serial)
-    if not self.inst.ismastershard then
-        -- Earlier cave saves can reuse a serial while Master still has the previous score.
-        self.recovery_run = self.recovery_run or Recovery.RunKey(self)
-        id = id .. "-" .. self.recovery_run
-    end
+    -- Another shard can still hold an item from before this shard restored its serial.
+    local id = string.format("%s-%010d-%s", shard, serial, self.run_key)
     local row =
         Tables.Row(id, record.quality, record.strength, history.forger, history.day, today, elapsed, history.forger_id)
     if row == nil then
@@ -243,6 +241,7 @@ function Ledger:OnSave()
         submitted = self.submitted,
         curve = self.inst.ismastershard and self.curve or self.synced_curve,
         candidate_revision = self.candidate_revision,
+        synced_run = self.synced_run,
         recovery_pool = not self.inst.ismastershard and self.recovery_pool or nil,
         recovery_checkpoints = self.inst.ismastershard and recovery_checkpoints or nil,
     }
@@ -284,6 +283,7 @@ function Ledger:OnLoad(data)
         end
     else
         self.synced_curve = type(data.curve) == "string" and data.curve or nil
+        self.synced_run = Recovery.ValidDigest(data.synced_run) and data.synced_run or nil
         local shard = TheShard:GetShardId()
         local function keep_local(prefab, rows)
             local pool = self.recovery_pool[prefab] or {}

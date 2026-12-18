@@ -228,9 +228,6 @@ end
 function LedgerScreen:OpenBoard(entry)
     self.selection = entry
     self.metric = (self.category == "fixed_armor" or entry.kind == "fixed_armor") and "fixed_armor" or "weapon"
-    self.day, self.results, self.waiting, self.unavailable = nil, {}, true, nil
-    next_request = next_request % 2147483647 + 1
-    self.request = next_request
     self.catalog:Hide()
     self.ranking:Show()
     self.title:SetString(name(entry.prefab))
@@ -239,9 +236,19 @@ function LedgerScreen:OpenBoard(entry)
     self.back:SetFocusChangeDir(MOVE_RIGHT, entry.kind == "hybrid" and self.damage or self.close)
     self.damage:SetFocusChangeDir(MOVE_RIGHT, self.defense)
     self.defense:SetFocusChangeDir(MOVE_LEFT, self.damage)
+    self:RefreshBoard()
+end
+
+function LedgerScreen:RefreshBoard()
+    if not self.ranking.shown or self.selection == nil then
+        return
+    end
+    self.day, self.results, self.waiting, self.unavailable = nil, {}, true, nil
+    next_request = next_request % 2147483647 + 1
+    self.request = next_request
     self:DrawBoard()
-    self.send("browse", self.book, self.request, entry.prefab)
     local request = self.request
+    self.send("browse", self.book, request, self.selection.prefab)
     self.inst:DoTaskInTime(4, function()
         if self.request == request and self.waiting then
             self.waiting = false
