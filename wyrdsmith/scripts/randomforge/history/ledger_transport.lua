@@ -1,6 +1,7 @@
 local json = require("json")
 local Tables = require("randomforge/history/ledger_tables")
 local Pool = require("randomforge/history/ledger_pool")
+local Recovery = require("randomforge/history/ledger_recovery")
 local Language = require("randomforge/language")
 
 local M = {}
@@ -123,16 +124,34 @@ function M.Install(api, catalog)
         end)
     end
 
-    api.AddShardModRPCHandler(namespace, "submit", function(source, prefab, group, payload)
+    api.AddShardModRPCHandler(namespace, "submit", function(source, prefab, group, payload, base, fingerprint, offered)
         local state = ledger()
-        if not state or not state.inst.ismastershard or not Tables.ValidPrefab(prefab) or type(group) ~= "string" then
+        if
+            not state
+            or not state.inst.ismastershard
+            or not Tables.ValidPrefab(prefab)
+            or not Recovery.ValidGroup(group)
+        then
             return
         end
-        local ids, changed = {}, false
-        for _, row in ipairs(Tables.ReadRows(decode(payload))) do
-            if Pool.Key(row) == group and row.id:sub(1, #tostring(source) + 1) == tostring(source) .. "-" then
+        local ids, accepted, changed = {}, {}, false
+        local rows = Tables.ReadRows(decode(payload))
+        for _, row in ipairs(rows) do
+            if Pool.Key(row) == group and Recovery.FromShard(row, source) then
                 changed = state:Receive(prefab, row) or changed
                 ids[row.id] = true
+                accepted[#accepted + 1] = row
+            end
+        end
+        if #accepted > 0 and #accepted == #rows and Recovery.ValidDigest(fingerprint) then
+            local checkpoint = state:SourceCheckpoint(source)
+            local known = Recovery.Get(checkpoint, prefab, group)
+            if
+                base == known
+                or Recovery.ValidDigest(offered) and offered == known
+                or base == false and Recovery.List(accepted) == fingerprint
+            then
+                Recovery.Set(checkpoint, prefab, group, fingerprint)
             end
         end
         if changed then
@@ -163,14 +182,26 @@ function M.Install(api, catalog)
             end
         end
     end)
-    api.AddShardModRPCHandler(namespace, "sync", function(source, day, curve, revision)
+    api.AddShardModRPCHandler(namespace, "sync", function(source, day, curve, revision, fingerprint)
         local state = ledger()
+        if not state or not state.inst.ismastershard then
+            return
+        end
+        local checkpoint
+        if Recovery.ValidDigest(fingerprint) then
+            checkpoint = state:SourceCheckpoint(source)
+        end
+        local needs_recovery = checkpoint ~= nil and fingerprint ~= Recovery.Summary(checkpoint)
         if
-            state
-            and state.inst.ismastershard
-            and (day ~= state.published_day or curve ~= state.curve or revision ~= state.candidate_revision)
+            needs_recovery
+            or day ~= state.published_day
+            or curve ~= state.curve
+            or revision ~= state.candidate_revision
         then
             send_board(state, source)
+        end
+        if needs_recovery then
+            to_shard(source, "reconcile", json.encode(checkpoint.boards))
         end
     end)
     api.AddShardModRPCHandler(namespace, "pending", function(source, day, revision, prefab, payload)
@@ -262,6 +293,76 @@ function M.Install(api, catalog)
             notice_cave(state, day, true)
         end
     end)
+    api.AddShardModRPCHandler(namespace, "reconcile", function(source, payload)
+        local state = ledger()
+        local known = decode(payload)
+        if not state or state.inst.ismastershard or tostring(source) ~= target or not known then
+            return
+        end
+        for prefab, fingerprint in pairs(state.recovery.boards) do
+            if fingerprint ~= known[prefab] then
+                to_shard(target, "compare", prefab, json.encode(state.recovery.groups[prefab]))
+            end
+        end
+        for prefab in pairs(known) do
+            if Tables.ValidPrefab(prefab) and state.recovery.boards[prefab] == nil then
+                to_shard(target, "compare", prefab, json.encode({}))
+            end
+        end
+    end)
+    api.AddShardModRPCHandler(namespace, "compare", function(source, prefab, payload)
+        local state = ledger()
+        local offered = decode(payload)
+        if not state or not state.inst.ismastershard or not Tables.ValidPrefab(prefab) or not offered then
+            return
+        end
+        local checkpoint = state:SourceCheckpoint(source)
+        for group in pairs(checkpoint.groups[prefab] or {}) do
+            if offered[group] == nil then
+                Recovery.Set(checkpoint, prefab, group, nil)
+            end
+        end
+        local missing = {}
+        for group, fingerprint in pairs(offered) do
+            if
+                Recovery.ValidGroup(group)
+                and Recovery.ValidDigest(fingerprint)
+                and fingerprint ~= Recovery.Get(checkpoint, prefab, group)
+            then
+                missing[#missing + 1] = group
+            end
+        end
+        if #missing > 0 then
+            to_shard(source, "replay", prefab, json.encode(missing))
+        end
+    end)
+    api.AddShardModRPCHandler(namespace, "replay", function(source, prefab, payload)
+        local state = ledger()
+        local missing = decode(payload)
+        if
+            not state
+            or state.inst.ismastershard
+            or tostring(source) ~= target
+            or not Tables.ValidPrefab(prefab)
+            or not missing
+        then
+            return
+        end
+        local pool = state.recovery_pool[prefab] or {}
+        for _, group in ipairs(missing) do
+            if Recovery.ValidGroup(group) and pool[group] then
+                to_shard(
+                    target,
+                    "submit",
+                    prefab,
+                    group,
+                    json.encode(pool[group]),
+                    false,
+                    Recovery.Get(state.recovery, prefab, group)
+                )
+            end
+        end
+    end)
 
     api.AddPrefabPostInit("world", function(world)
         if not world.ismastersim then
@@ -289,7 +390,26 @@ function M.Install(api, catalog)
             local function submit()
                 for prefab, groups in pairs(state.outbox) do
                     for group, rows in pairs(groups) do
-                        to_shard(target, "submit", prefab, group, json.encode(rows))
+                        local sync = (state.outbox_sync[prefab] or {})[group]
+                        local fingerprint = Recovery.Get(state.recovery, prefab, group)
+                        -- A restored outbox may only contain part of its recovery group.
+                        to_shard(
+                            target,
+                            "submit",
+                            prefab,
+                            group,
+                            json.encode(rows),
+                            sync and sync.base or "unknown",
+                            fingerprint,
+                            sync and sync.offered or ""
+                        )
+                        if sync then
+                            sync.offered = fingerprint
+                            sync.ids = {}
+                            for _, row in ipairs(rows) do
+                                sync.ids[row.id] = true
+                            end
+                        end
                     end
                 end
             end
@@ -307,7 +427,14 @@ function M.Install(api, catalog)
             local function synchronize()
                 if Shard_IsWorldAvailable(target) then
                     submit()
-                    to_shard(target, "sync", state.published_day, state.synced_curve or "", state.candidate_revision)
+                    to_shard(
+                        target,
+                        "sync",
+                        state.published_day,
+                        state.synced_curve or "",
+                        state.candidate_revision,
+                        Recovery.Summary(state.recovery)
+                    )
                 end
             end
             world:DoTaskInTime(0, synchronize)
