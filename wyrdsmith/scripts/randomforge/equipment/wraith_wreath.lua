@@ -63,6 +63,16 @@ local function refresh_owner(player)
     end
 end
 
+local function add_weather_component(inst, name)
+    if inst.components[name] ~= nil then
+        return
+    end
+    local component = inst:AddComponent(name)
+    inst._rf_wreath_weather = inst._rf_wreath_weather or {}
+    inst._rf_wreath_weather[name] = component
+    return component
+end
+
 function M.InstallItem(inst)
     local perish = inst.components.perishable
     local armor = inst:AddComponent("armor")
@@ -91,6 +101,23 @@ function M.InstallItem(inst)
             return get_absorption(self, ...)
         end
     end
+    local take_damage = armor.TakeDamage
+    local last_hit
+    armor.TakeDamage = function(self, wear)
+        if wear > 0 and inst._rf_wreath_bonuses ~= nil and inst.components.equippable:IsEquipped() then
+            local now = GetTime()
+            if last_hit ~= nil and now - last_hit <= Rules.followup_window then
+                wear = wear * Rules.followup_wear
+            end
+            -- TakeDamage still applies its native loss multipliers.
+            local multiplier = self.conditionlossmultipliers:Get()
+            if multiplier > 0 then
+                wear = math.min(wear, self.maxcondition * Rules.max_wear_fraction / multiplier)
+            end
+            last_hit = now
+        end
+        return take_damage(self, wear)
+    end
     inst:ListenForEvent("perishchange", function(_, data)
         armor.condition = armor.maxcondition * math.max(0, data.percent)
     end)
@@ -101,6 +128,15 @@ function M.Apply(inst, quality, damage_reduction)
     inst._rf_wreath_bonuses = bonuses
     inst._rf_wreath_damage_reduction = damage_reduction
     inst.components.equippable.dapperness = inst._rf_wreath_sanity * (1 + bonuses.sanity)
+    local waterproofer = add_weather_component(inst, "waterproofer")
+    if waterproofer ~= nil then
+        waterproofer:SetEffectiveness(Rules.waterproofness)
+    end
+    local insulator = add_weather_component(inst, "insulator")
+    if insulator ~= nil then
+        insulator:SetSummer()
+        insulator:SetInsulation(Rules.summer_insulation)
+    end
     refresh_owner(inst.components.inventoryitem.owner)
     return true
 end
@@ -109,6 +145,14 @@ function M.Remove(inst)
     inst._rf_wreath_bonuses = nil
     inst._rf_wreath_damage_reduction = nil
     inst.components.equippable.dapperness = inst._rf_wreath_sanity
+    if inst._rf_wreath_weather ~= nil then
+        for name, component in pairs(inst._rf_wreath_weather) do
+            if inst.components[name] == component then
+                inst:RemoveComponent(name)
+            end
+        end
+        inst._rf_wreath_weather = nil
+    end
     refresh_owner(inst.components.inventoryitem.owner)
 end
 
