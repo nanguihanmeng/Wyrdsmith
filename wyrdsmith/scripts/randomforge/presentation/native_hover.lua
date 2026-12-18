@@ -11,6 +11,7 @@ local DisplayState = require("randomforge/presentation/display_state")
 local Tooltip = require("randomforge/presentation/tooltip")
 local Refine = require("randomforge/refinement/slot_rules")
 local Reforge = require("randomforge/refinement/reforge")
+local Ledger = require("randomforge/presentation/ledger_client")
 
 local M = {}
 
@@ -228,6 +229,10 @@ local function build_block(tile)
     end
     tile._rf_native_sig = signature(tile.item, q, s, values, expanded, code)
     tile._rf_native_history = history_payload(tile.item, expanded)
+    local rank = Ledger.RankLine(tile.item)
+    if rank ~= nil then
+        block = block ~= nil and block ~= "" and block .. "\n" .. rank or rank
+    end
     if block == nil or block == "" then
         return nil
     end

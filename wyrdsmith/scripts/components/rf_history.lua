@@ -13,20 +13,24 @@ function History:Publish()
         return
     end
     local count = Durability.ReforgeCount(id.record)
-    local status = self.quarantine and "unavailable" or self.record and "known" or "unknown"
-    HistoryState.Publish(self.inst, self.record, status, count > 0 and count or nil)
+    local terminal = id.record.terminal_forge == true
+    local status = terminal and "terminal" or self.quarantine and "unavailable" or self.record and "known" or "unknown"
+    local record = terminal and self:OnSave() or self.record
+    HistoryState.Publish(self.inst, record, status, count > 0 and count or nil)
 end
 function History:Capture(player)
     if self.record or self.quarantine then
         return false
     end
     local id = self.inst.components.rf_identity
-    if not id or not id:IsAssigned() or id:IsQuarantined() then
+    if not id or not id:IsAssigned() or id:IsQuarantined() or id.record.terminal_forge then
         return false
     end
     local name = player and type(player.userid) == "string" and player.userid ~= "" and player:GetDisplayName() or nil
     local cycles = TheWorld.state and TheWorld.state.cycles
     self.record = Data.New(name, type(cycles) == "number" and cycles + 1 or nil, true)
+    local userid = player and player.userid
+    self.record.forger_id = Data.ValidForgerID(userid) and userid or nil
     self:Publish()
     return true
 end
@@ -51,8 +55,13 @@ function History:AddBoss(key)
     return true
 end
 function History:OnSave()
-    return self.quarantine and require("randomforge/equipment/quality_rules").Copy(self.quarantine)
+    local saved = self.quarantine and require("randomforge/equipment/quality_rules").Copy(self.quarantine)
         or Data.Copy(self.record)
+    local identity = self.inst.components.rf_identity
+    if saved and identity and identity.record and identity.record.terminal_forge then
+        saved.forger, saved.day, saved.forger_id = nil, nil, nil
+    end
+    return saved
 end
 function History:OnLoad(data)
     self.record = nil

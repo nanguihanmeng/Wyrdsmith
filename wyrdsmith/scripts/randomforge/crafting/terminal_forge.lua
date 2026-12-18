@@ -97,6 +97,10 @@ function M.Register(add_recipe, ingredient, tech, strings)
     end
 end
 
+function M.HasRecipe(prefab)
+    return entries[prefix .. prefab] ~= nil
+end
+
 function M.CanCraft(builder, recipe)
     if
         not builder:CanLearn(recipe.name)
@@ -300,6 +304,7 @@ function M.Prepare(item)
         then
             error(denied, 0)
         end
+        id.record.terminal_forge = true
         if not M.CanUse(player, ctx.builder.current_prototyper) then
             error(denied, 0)
         end

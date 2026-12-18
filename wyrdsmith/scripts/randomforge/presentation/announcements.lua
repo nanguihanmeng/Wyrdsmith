@@ -180,6 +180,13 @@ local SEASON_LABELS = { spring = "春", summer = "夏", autumn = "秋", winter =
 local ENGLISH_SEASONS = { spring = "Spring", summer = "Summer", autumn = "Autumn", winter = "Winter" }
 
 function M.Format(rec)
+    if rec.terminal then
+        return string.format(
+            Language.Text("终局锻造「%s」｜逆天·强度%d", "Terminal Forge: %s (Ultimate · Strength %d)"),
+            item_name(rec.prefab),
+            rec.strength
+        )
+    end
     local name = rec.forger and display_name(rec.forger) or Language.Text("未记录", "Not recorded")
     if Language.IsEnglish() then
         deps()
@@ -237,6 +244,12 @@ local function common_fields(src)
     end
     if not is_int(src.strength, 0, 10) then
         return nil, "strength"
+    end
+    if src.terminal ~= nil then
+        if src.terminal ~= true or src.strength ~= 10 then
+            return nil, "terminal"
+        end
+        return { prefab = prefab, quality = QUALITY, strength = src.strength, terminal = true }
     end
     local forger = src.forger
     if forger ~= nil then
@@ -705,6 +718,7 @@ local function publish_impl(snapshot)
         prefab = rec.prefab,
         quality = QUALITY,
         strength = rec.strength,
+        terminal = rec.terminal,
     }
     if rec.forger ~= nil then
         obj.forger = rec.forger

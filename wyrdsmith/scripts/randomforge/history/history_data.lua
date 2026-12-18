@@ -28,6 +28,10 @@ M.SCHEMA = 1
 M.MAX_INT = 2147483647 -- signed 32-bit max used for day and counts
 M.MAX_NAME_CODEPOINTS = 64 -- forger name code-point ceiling
 M.MAX_NAME_BYTES = 192 -- forger name byte ceiling
+
+function M.ValidForgerID(value)
+    return type(value) == "string" and #value <= 96 and value:match("^[%w_%-]+$") ~= nil
+end
 M.MAX_BOSS_ENTRIES = 64 -- distinct boss id ceiling
 M.MAX_KEY_BYTES = 48 -- boss id byte ceiling
 
@@ -302,6 +306,10 @@ function M.Validate(record)
             return false, "forger is not sanitized"
         end
     end
+    local forger_id = rawget(record, "forger_id")
+    if forger_id ~= nil and not M.ValidForgerID(forger_id) then
+        return false, "invalid forger identity"
+    end
 
     local bosses = rawget(record, "bosses")
     if type(bosses) ~= "table" then
@@ -350,6 +358,7 @@ function M.Copy(record)
     if forger ~= nil then
         out.forger = forger
     end
+    out.forger_id = rawget(record, "forger_id")
     local day = rawget(record, "day")
     if day ~= nil then
         out.day = day

@@ -274,6 +274,15 @@ function M.HistoryLines(prefab, q, s, code, history, status, inactive)
     local adapter = Rules.Adapter(prefab)
     local is_weapon = adapter == "weapon" or adapter == "hybrid"
 
+    if status == "terminal" then
+        if is_weapon and history ~= nil then
+            for _, line in ipairs(boss_lines(history)) do
+                lines[#lines + 1] = line
+            end
+        end
+        return lines
+    end
+
     if status == "unavailable" then
         lines[#lines + 1] = titles.history_unavailable
         return lines
