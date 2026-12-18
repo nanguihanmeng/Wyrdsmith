@@ -163,6 +163,7 @@ end
 local Ledger = require("components/rf_forge_ledger")
 local Recovery = require("randomforge/history/ledger_recovery")
 local shards, queue, traffic = {}, {}, {}
+local silent_updates = {}
 TheShard = {
     GetShardId = function()
         return TheWorld.ismastershard and "1" or "2"
@@ -182,9 +183,10 @@ Transport.Install({
     AddClientModRPCHandler = function() end,
     GetShardModRPC = rpc,
     GetClientModRPC = rpc,
-    SendModRPCToClient = function(name, user, day)
+    SendModRPCToClient = function(name, user, day, _, epoch, show_notice)
         assert(name == "notice" and user == "KU_cave")
-        notices[#notices + 1] = day
+        local log = show_notice == false and silent_updates or notices
+        log[#log + 1] = { day = day, epoch = epoch }
     end,
     SendModRPCToShard = function(name, destination, ...)
         queue[#queue + 1] = {
@@ -453,3 +455,62 @@ assert(
     #earth.candidates.spear == 3 and #traffic == 1 and traffic[1].name == "sync",
     "a partial receipt still allows consecutive in-flight deltas to advance the checkpoint"
 )
+
+earth = load_shard("1")
+caves = load_shard("2")
+drain()
+earlier_earth = copy(earth:OnSave())
+local prior_spear = forge(earth, "spear", 7)
+drain()
+traffic = {}
+run("1", function(inst)
+    inst.state.cycles = 7
+    inst.refresh()
+end)
+drain()
+local old_publication, old_run = traffic, caves.synced_run
+assert(caves.published.spear[1].quality == 7)
+local kept_caves = copy(caves:OnSave())
+earth = load_shard("1", earlier_earth)
+local replacement = forge(earth, "spear", 8)
+run("1", function(inst)
+    inst.state.cycles = 7
+    inst.refresh()
+end)
+queue = {} -- The cave was offline for the new publication.
+caves = load_shard("2", kept_caves)
+assert(earth.published_day == caves.published_day and earth.candidate_revision == caves.candidate_revision)
+drain()
+assert(caves.published.spear[1].quality == 8 and caves.synced_run == earth.run_key)
+assert(earth.run_key ~= old_run and earth.serial == 1)
+assert(caves:Status(prior_spear) == "outside" and caves:Status(replacement) == 1)
+assert(silent_updates[#silent_updates].day == 8 and silent_updates[#silent_updates].epoch == caves.view_epoch)
+for _, packet in ipairs(old_publication) do
+    queue[#queue + 1] = packet
+end
+drain()
+assert(caves.published.spear[1].quality == 8, "an older ground instance cannot restore a retired publication")
+heartbeat()
+assert(#traffic == 1 and traffic[1].name == "sync", "a restored cave resumes normal summary-only synchronization")
+
+local day_eight = copy(earth:OnSave())
+run("1", function(inst)
+    inst.state.cycles = 14
+    inst.refresh()
+end)
+drain()
+assert(caves.noticed_day == 15)
+earth = load_shard("1", day_eight)
+shards["1"].state.cycles = 7
+drain()
+heartbeat()
+assert(caves.published_day == 8 and caves.noticed_day == 15)
+local reset = silent_updates[#silent_updates]
+assert(reset.day == 8 and reset.epoch == caves.view_epoch)
+run("1", function(inst)
+    inst.state.cycles = 14
+    inst.refresh()
+end)
+drain()
+local updated = silent_updates[#silent_updates]
+assert(updated.day == 15 and updated.epoch == reset.epoch, "revisiting a publication still updates the cave clients")

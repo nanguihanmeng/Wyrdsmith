@@ -6,7 +6,7 @@ local M = {}
 local catalog, send, screen
 local current_world
 local ranks = setmetatable({}, { __mode = "k" })
-local change_day, updates, seen = 0, {}, {}
+local change_epoch, change_day, updates, seen = 0, 0, {}, {}
 local focused_tile, rank_retry
 local rank_cache_time = 5
 -- A single retry outlasts the server's 0.2-second per-player cooldown.
@@ -29,7 +29,7 @@ local function use_world()
         focused_tile = nil
         current_world = TheWorld
         ranks = setmetatable({}, { __mode = "k" })
-        change_day, updates, seen = 0, {}, {}
+        change_epoch, change_day, updates, seen = 0, 0, {}, {}
     end
 end
 
@@ -66,8 +66,44 @@ local function refresh_focused_rank()
     end
 end
 
-local function apply_updates(day, payload)
-    if (day ~= 0 and not Tables.ValidDay(day)) or day < change_day or type(payload) ~= "string" or #payload > 8192 then
+local function context_epoch(day, epoch)
+    epoch = epoch == nil and 0 or epoch
+    if
+        (epoch ~= 0 and not Tables.ValidDay(epoch))
+        or epoch < change_epoch
+        or (day ~= nil and day ~= 0 and not Tables.ValidDay(day))
+        or (epoch == change_epoch and day ~= nil and day < change_day)
+    then
+        return nil
+    end
+    return epoch
+end
+
+local function switch_epoch(epoch, day)
+    if epoch <= change_epoch then
+        return false
+    end
+    change_epoch, change_day, updates, seen = epoch, day, {}, {}
+    ranks = setmetatable({}, { __mode = "k" })
+    return true
+end
+
+local function refresh_tooltip()
+    if focused_tile and focused_tile.focus and focused_tile.UpdateTooltip then
+        focused_tile:UpdateTooltip()
+    end
+    refresh_focused_rank()
+end
+
+local function refresh_open_board()
+    if screen and TheFrontEnd and screen == TheFrontEnd:GetActiveScreen() then
+        screen:RefreshBoard()
+    end
+end
+
+local function apply_updates(day, payload, epoch)
+    epoch = context_epoch(day, epoch)
+    if epoch == nil or day == nil or type(payload) ~= "string" or #payload > 8192 then
         return
     end
     local ok, changes = pcall(json.decode, payload)
@@ -75,15 +111,17 @@ local function apply_updates(day, payload)
         return
     end
     local new_day = change_day ~= day
+    local new_epoch = switch_epoch(epoch, day)
     change_day, updates = day, Tables.ReadUpdates(changes)
     if new_day then
         seen = {}
         ranks = setmetatable({}, { __mode = "k" })
-        if focused_tile and focused_tile.focus and focused_tile.UpdateTooltip then
-            focused_tile:UpdateTooltip()
-        end
-        refresh_focused_rank()
     end
+    if new_day or new_epoch then
+        refresh_tooltip()
+        refresh_open_board()
+    end
+    return true
 end
 
 function M.RankLine(item)
@@ -103,25 +141,32 @@ end
 function M.Receive(event, ...)
     use_world()
     if event == "updates" then
-        apply_updates(...)
+        if not apply_updates(...) then
+            return
+        end
         if screen and TheFrontEnd and screen == TheFrontEnd:GetActiveScreen() then
             screen:RefreshBadges()
         end
+        return true
     elseif event == "rank" then
-        local item, value, day = ...
-        if day ~= nil and ((day ~= 0 and not Tables.ValidDay(day)) or day < change_day) then
+        local item, value, day, epoch = ...
+        epoch = context_epoch(day, epoch)
+        if epoch == nil or not (item and item:IsValid() and ranks[item]) then
             return
         end
-        if item and item:IsValid() and ranks[item] then
-            ranks[item].value = value
-            ranks[item].received_at = GetTime()
-            if focused_tile and focused_tile.item == item then
-                cancel_rank_retry()
-            end
-            item:PushEvent("rf_ledger_rank_dirty")
+        local new_epoch = switch_epoch(epoch, day or 0)
+        ranks[item] = { value = value, received_at = GetTime() }
+        if focused_tile and focused_tile.item == item then
+            cancel_rank_retry()
+        elseif new_epoch then
+            refresh_tooltip()
+        end
+        item:PushEvent("rf_ledger_rank_dirty")
+        if new_epoch then
+            refresh_open_board()
         end
     elseif event == "open" then
-        local book, payload, day, changes = ...
+        local book, payload, day, changes, epoch = ...
         if
             ThePlayer == nil
             or not book
@@ -150,15 +195,24 @@ function M.Receive(event, ...)
             items[index] = { prefab = row[1], kind = row[2] }
         end
         local Screen = require("screens/rf_forge_ledger")
-        apply_updates(day, changes)
+        if not apply_updates(day, changes, epoch) then
+            return
+        end
         screen = Screen(book, items, send, has_update)
         TheFrontEnd:PushScreen(screen)
     elseif event == "board" and screen and TheFrontEnd and screen == TheFrontEnd:GetActiveScreen() then
-        local book, request, prefab, day, payload = ...
-        if book == screen.book and type(payload) == "string" and #payload <= 8192 then
+        local book, request, prefab, day, payload, epoch = ...
+        epoch = context_epoch(day, epoch)
+        if epoch ~= nil and day ~= nil and book == screen.book and type(payload) == "string" and #payload <= 8192 then
             local ok, rows = pcall(json.decode, payload)
-            if ok and screen:Board(request, prefab, day, Tables.ReadView(rows)) and day == change_day then
-                seen[Tables.Board(prefab)] = true
+            if ok and screen:Board(request, prefab, day, Tables.ReadView(rows)) then
+                if switch_epoch(epoch, day) then
+                    refresh_tooltip()
+                    screen:RefreshBadges()
+                end
+                if day == change_day then
+                    seen[Tables.Board(prefab)] = true
+                end
             end
         end
     end
