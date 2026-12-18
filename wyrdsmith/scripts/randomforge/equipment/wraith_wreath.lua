@@ -103,20 +103,20 @@ function M.InstallItem(inst)
     end
     local take_damage = armor.TakeDamage
     local last_hit
-    armor.TakeDamage = function(self, wear)
-        if wear > 0 and inst._rf_wreath_bonuses ~= nil and inst.components.equippable:IsEquipped() then
-            local now = GetTime()
-            if last_hit ~= nil and now - last_hit <= Rules.followup_window then
-                wear = wear * Rules.followup_wear
-            end
+    armor.TakeDamage = function(self, wear, ...)
+        if self._rf_wreath_combat_wear and wear > 0 and self.condition > 0 then
             -- TakeDamage still applies its native loss multipliers.
             local multiplier = self.conditionlossmultipliers:Get()
             if multiplier > 0 then
+                local now = GetTime()
+                if last_hit ~= nil and now >= last_hit and now - last_hit <= Rules.followup_window then
+                    wear = wear * Rules.followup_wear
+                end
                 wear = math.min(wear, self.maxcondition * Rules.max_wear_fraction / multiplier)
+                last_hit = now
             end
-            last_hit = now
         end
-        return take_damage(self, wear)
+        return take_damage(self, wear, ...)
     end
     inst:ListenForEvent("perishchange", function(_, data)
         armor.condition = armor.maxcondition * math.max(0, data.percent)
@@ -156,7 +156,32 @@ function M.Remove(inst)
     refresh_owner(inst.components.inventoryitem.owner)
 end
 
+local function install_combat_wear(inventory)
+    local apply_damage = inventory.ApplyDamage
+    inventory.ApplyDamage = function(self, ...)
+        local crown = self:GetEquippedItem(EQUIPSLOTS.HEAD)
+        local armor = crown ~= nil and crown._rf_wreath_bonuses ~= nil and crown.components.armor
+        if not armor then
+            return apply_damage(self, ...)
+        end
+
+        -- Combat's inventory call supplies the context that Armor:TakeDamage lacks.
+        local previous = armor._rf_wreath_combat_wear
+        armor._rf_wreath_combat_wear = true
+        local ok, remaining, special = pcall(apply_damage, self, ...)
+        armor._rf_wreath_combat_wear = previous
+        if not ok then
+            error(remaining, 0)
+        end
+        return remaining, special
+    end
+end
+
 function M.InstallPlayer(player)
+    local inventory = player.components.inventory
+    if inventory ~= nil then
+        install_combat_wear(inventory)
+    end
     if player.prefab ~= "wendy" then
         return
     end
