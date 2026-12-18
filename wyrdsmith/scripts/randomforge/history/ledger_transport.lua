@@ -346,7 +346,7 @@ function M.Install(api, catalog)
         if now - (player._rf_ledger_hover_time or -10) >= 0.2 then
             player._rf_ledger_hover_time = now
             local status = state:Status(item)
-            to_client(player, "rank", item, status or "")
+            to_client(player, "rank", item, status or "", state.published_day)
         end
     end
     api.AddModRPCHandler(namespace, "browse", browse)
