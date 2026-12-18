@@ -1,6 +1,6 @@
 local M = {
     prefab = "ghostflowerhat",
-    version = "wraith-wreath-1.3",
+    version = "wraith-wreath-1.4",
     absorption = 0.60,
     wear_capacity = 157.5,
     waterproofness = 0.30,
