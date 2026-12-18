@@ -1,5 +1,6 @@
 local Tables = require("randomforge/history/ledger_tables")
 local Pool = require("randomforge/history/ledger_pool")
+local Recovery = require("randomforge/history/ledger_recovery")
 local Terminal = require("randomforge/crafting/terminal_forge")
 
 local Ledger = Class(function(self, inst)
@@ -10,8 +11,12 @@ local Ledger = Class(function(self, inst)
     self.updates = {}
     self.candidates = {}
     self.outbox = {}
+    self.outbox_sync = {}
     self.archive = {}
     self.submitted = {}
+    self.recovery_pool = {}
+    self.recovery = Recovery.New()
+    self.recovery_sources = {}
     self.curve = Pool.Curve()
     self.synced_curve = nil
     self.candidate_revision = 0
@@ -19,6 +24,33 @@ end)
 
 function Ledger:Today()
     return (self.inst.state.cycles or 0) + 1
+end
+
+function Ledger:SourceCheckpoint(shard)
+    shard = tostring(shard)
+    if self.recovery_sources[shard] == nil then
+        self.recovery_sources[shard] = Recovery.New()
+    end
+    return self.recovery_sources[shard]
+end
+
+function Ledger:Queue(prefab, row)
+    local group = Pool.Key(row)
+    local recovered = self.recovery_pool[prefab] or {}
+    if not Pool.Admit(recovered, row) then
+        return false
+    end
+    self.recovery_pool[prefab] = recovered
+    local pending = self.outbox[prefab] or {}
+    if pending[group] == nil then
+        local sync = self.outbox_sync[prefab] or {}
+        sync[group] = { base = Recovery.Get(self.recovery, prefab, group) }
+        self.outbox_sync[prefab] = sync
+    end
+    Pool.Admit(pending, row)
+    self.outbox[prefab] = pending
+    Recovery.Set(self.recovery, prefab, group, Recovery.List(recovered[group]))
+    return true
 end
 
 function Ledger:Record(item, from_reforge)
@@ -46,6 +78,11 @@ function Ledger:Record(item, from_reforge)
     elapsed = type(elapsed) == "number" and elapsed >= 0 and elapsed < 1 and elapsed or 0
     local serial = self.serial + 1
     local id = string.format("%s-%010d", shard, serial)
+    if not self.inst.ismastershard then
+        -- Earlier cave saves can reuse a serial while Master still has the previous score.
+        self.recovery_run = self.recovery_run or Recovery.RunKey(self)
+        id = id .. "-" .. self.recovery_run
+    end
     local row =
         Tables.Row(id, record.quality, record.strength, history.forger, history.day, today, elapsed, history.forger_id)
     if row == nil then
@@ -56,11 +93,7 @@ function Ledger:Record(item, from_reforge)
     if self.inst.ismastershard then
         changed = self:Receive(prefab, row)
     else
-        local pool = self.outbox[prefab] or {}
-        changed = Pool.Admit(pool, row)
-        if changed then
-            self.outbox[prefab] = pool
-        end
+        changed = self:Queue(prefab, row)
     end
     self.serial = serial
     record.ledger_id = id
@@ -79,6 +112,15 @@ function Ledger:Record(item, from_reforge)
 end
 
 function Ledger:Receive(prefab, row)
+    local archived = (self.archive[prefab] or {})[Pool.Key(row)]
+    if not Tables.Passes(archived, row) then
+        return false
+    end
+    for _, previous in ipairs(archived or {}) do
+        if previous.id == row.id then
+            return false
+        end
+    end
     local pool = self.submitted[prefab] or {}
     if not Pool.Admit(pool, row) then
         return false
@@ -98,9 +140,27 @@ function Ledger:Acknowledge(prefab, group, ids)
     if rows == nil then
         return
     end
+    local pending_sync = self.outbox_sync[prefab]
+    local sync = pending_sync and pending_sync[group]
+    local removed = false
     for index = #rows, 1, -1 do
-        if ids[rows[index].id] then
+        local id = rows[index].id
+        if ids[id] then
             table.remove(rows, index)
+            removed = true
+            if sync and not (sync.ids and sync.ids[id]) then
+                sync.offered = nil
+            end
+        end
+    end
+    if removed and sync then
+        -- A receipt can leave a delta provable only from the last offered snapshot.
+        sync.base = nil
+        if #rows == 0 or sync.offered == nil then
+            pending_sync[group] = nil
+            if next(pending_sync) == nil then
+                self.outbox_sync[prefab] = nil
+            end
         end
     end
     if #rows == 0 then
@@ -165,6 +225,10 @@ function Ledger:Status(item)
 end
 
 function Ledger:OnSave()
+    local recovery_checkpoints = {}
+    for shard, index in pairs(self.recovery_sources) do
+        recovery_checkpoints[shard] = index.groups
+    end
     return {
         schema = 2,
         serial = self.serial,
@@ -179,6 +243,8 @@ function Ledger:OnSave()
         submitted = self.submitted,
         curve = self.inst.ismastershard and self.curve or self.synced_curve,
         candidate_revision = self.candidate_revision,
+        recovery_pool = not self.inst.ismastershard and self.recovery_pool or nil,
+        recovery_checkpoints = self.inst.ismastershard and recovery_checkpoints or nil,
     }
 end
 
@@ -197,6 +263,12 @@ function Ledger:OnLoad(data)
     self.outbox = Pool.Read(not legacy and data.outbox, legacy and data.outbox)
     self.candidate_revision = Tables.ValidDay(data.candidate_revision) and data.candidate_revision or 0
     if self.inst.ismastershard then
+        local checkpoints = type(data.recovery_checkpoints) == "table" and data.recovery_checkpoints or {}
+        for shard, groups in pairs(checkpoints) do
+            if Tables.ValidID(shard) then
+                self.recovery_sources[shard] = Recovery.New(groups)
+            end
+        end
         local previous = type(data.published) == "table" and data.published or {}
         self.archive = Pool.Read(data.archive, data.published)
         self.submitted = Pool.Read(data.submitted, legacy and data.candidates)
@@ -212,6 +284,33 @@ function Ledger:OnLoad(data)
         end
     else
         self.synced_curve = type(data.curve) == "string" and data.curve or nil
+        local shard = TheShard:GetShardId()
+        local function keep_local(prefab, rows)
+            local pool = self.recovery_pool[prefab] or {}
+            for _, row in ipairs(rows) do
+                if Recovery.FromShard(row, shard) then
+                    Pool.Admit(pool, row)
+                end
+            end
+            if next(pool) then
+                self.recovery_pool[prefab] = pool
+            end
+        end
+        for _, pools in ipairs({ Pool.Read(data.recovery_pool), self.outbox }) do
+            for prefab, groups in pairs(pools) do
+                for _, rows in pairs(groups) do
+                    keep_local(prefab, rows)
+                end
+            end
+        end
+        if data.recovery_pool == nil then
+            for _, boards in ipairs({ self.published, self.candidates }) do
+                for prefab, rows in pairs(boards) do
+                    keep_local(prefab, rows)
+                end
+            end
+        end
+        self.recovery = Recovery.FromPool(self.recovery_pool)
     end
 end
 
