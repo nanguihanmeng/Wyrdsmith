@@ -23,6 +23,8 @@ jobs:
           lua5.1 tests/ledger_screen.lua
           lua5.1 tests/ledger_transport.lua
           lua5.1 tests/ledger_hover.lua
+          lua5.1 tests/meteor_survey_map.lua
+          lua5.1 tests/wreath_combat_wear.lua
       - name: Check formatting with StyLua 2.6.0
         run: |
           cargo install stylua --locked --version 2.6.0

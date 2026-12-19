@@ -63,6 +63,16 @@ local function refresh_owner(player)
     end
 end
 
+local function add_weather_component(inst, name)
+    if inst.components[name] ~= nil then
+        return
+    end
+    local component = inst:AddComponent(name)
+    inst._rf_wreath_weather = inst._rf_wreath_weather or {}
+    inst._rf_wreath_weather[name] = component
+    return component
+end
+
 function M.InstallItem(inst)
     local perish = inst.components.perishable
     local armor = inst:AddComponent("armor")
@@ -91,6 +101,26 @@ function M.InstallItem(inst)
             return get_absorption(self, ...)
         end
     end
+    local take_damage = armor.TakeDamage
+    local last_hit
+    armor.TakeDamage = function(self, wear, ...)
+        local is_combat_wear = self._rf_wreath_combat_wear
+        -- Native inventory applies wear once per armor. Its callbacks can apply other wear.
+        self._rf_wreath_combat_wear = nil
+        if is_combat_wear and wear > 0 and self.condition > 0 then
+            -- TakeDamage still applies its native loss multipliers.
+            local multiplier = self.conditionlossmultipliers:Get()
+            if multiplier > 0 then
+                local now = GetTime()
+                if last_hit ~= nil and now >= last_hit and now - last_hit <= Rules.followup_window then
+                    wear = wear * Rules.followup_wear
+                end
+                wear = math.min(wear, self.maxcondition * Rules.max_wear_fraction / multiplier)
+                last_hit = now
+            end
+        end
+        return take_damage(self, wear, ...)
+    end
     inst:ListenForEvent("perishchange", function(_, data)
         armor.condition = armor.maxcondition * math.max(0, data.percent)
     end)
@@ -101,6 +131,15 @@ function M.Apply(inst, quality, damage_reduction)
     inst._rf_wreath_bonuses = bonuses
     inst._rf_wreath_damage_reduction = damage_reduction
     inst.components.equippable.dapperness = inst._rf_wreath_sanity * (1 + bonuses.sanity)
+    local waterproofer = add_weather_component(inst, "waterproofer")
+    if waterproofer ~= nil then
+        waterproofer:SetEffectiveness(Rules.waterproofness)
+    end
+    local insulator = add_weather_component(inst, "insulator")
+    if insulator ~= nil then
+        insulator:SetSummer()
+        insulator:SetInsulation(Rules.summer_insulation)
+    end
     refresh_owner(inst.components.inventoryitem.owner)
     return true
 end
@@ -109,10 +148,43 @@ function M.Remove(inst)
     inst._rf_wreath_bonuses = nil
     inst._rf_wreath_damage_reduction = nil
     inst.components.equippable.dapperness = inst._rf_wreath_sanity
+    if inst._rf_wreath_weather ~= nil then
+        for name, component in pairs(inst._rf_wreath_weather) do
+            if inst.components[name] == component then
+                inst:RemoveComponent(name)
+            end
+        end
+        inst._rf_wreath_weather = nil
+    end
     refresh_owner(inst.components.inventoryitem.owner)
 end
 
+local function install_combat_wear(inventory)
+    local apply_damage = inventory.ApplyDamage
+    inventory.ApplyDamage = function(self, ...)
+        local crown = self:GetEquippedItem(EQUIPSLOTS.HEAD)
+        local armor = crown ~= nil and crown._rf_wreath_bonuses ~= nil and crown.components.armor
+        if not armor then
+            return apply_damage(self, ...)
+        end
+
+        -- Combat's inventory call supplies the context that Armor:TakeDamage lacks.
+        local previous = armor._rf_wreath_combat_wear
+        armor._rf_wreath_combat_wear = true
+        local ok, remaining, special = pcall(apply_damage, self, ...)
+        armor._rf_wreath_combat_wear = previous
+        if not ok then
+            error(remaining, 0)
+        end
+        return remaining, special
+    end
+end
+
 function M.InstallPlayer(player)
+    local inventory = player.components.inventory
+    if inventory ~= nil then
+        install_combat_wear(inventory)
+    end
     if player.prefab ~= "wendy" then
         return
     end

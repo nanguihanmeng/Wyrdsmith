@@ -1,8 +1,13 @@
 local M = {
     prefab = "ghostflowerhat",
-    version = "wraith-wreath-1.2",
+    version = "wraith-wreath-1.4",
     absorption = 0.60,
     wear_capacity = 157.5,
+    waterproofness = 0.30,
+    summer_insulation = 60,
+    followup_window = 5,
+    followup_wear = 0.20,
+    max_wear_fraction = 0.25,
     bonuses = {
         { sanity = 0, elixir = 0, health = 0, damage = 0, planar = 0, reduction_points = 0 },
         { sanity = 0, elixir = 0, health = 0, damage = 0, planar = 0, reduction_points = 0 },
