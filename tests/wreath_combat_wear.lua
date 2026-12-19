@@ -137,6 +137,22 @@ inventory.fail = false
 inventory:ApplyDamage(50)
 near(armor.condition, 137.5)
 
+item, armor, inventory = setup(2)
+item.components.perishable.SetPercent = function(self)
+    self.SetPercent = noop
+    armor:TakeDamage(10)
+end
+inventory:ApplyDamage(10)
+near(armor.condition, 137.5)
+
+item, armor, inventory = setup(2)
+item.components.perishable.SetPercent = function(self)
+    self.SetPercent = noop
+    inventory:ApplyDamage(10)
+end
+inventory:ApplyDamage(10)
+near(armor.condition, 145.5)
+
 for _, quality in ipairs({ 1, 2, 8 }) do
     item = setup(quality)
     local waterproofer = item.components.waterproofer

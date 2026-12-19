@@ -104,7 +104,10 @@ function M.InstallItem(inst)
     local take_damage = armor.TakeDamage
     local last_hit
     armor.TakeDamage = function(self, wear, ...)
-        if self._rf_wreath_combat_wear and wear > 0 and self.condition > 0 then
+        local is_combat_wear = self._rf_wreath_combat_wear
+        -- Native inventory applies wear once per armor. Its callbacks can apply other wear.
+        self._rf_wreath_combat_wear = nil
+        if is_combat_wear and wear > 0 and self.condition > 0 then
             -- TakeDamage still applies its native loss multipliers.
             local multiplier = self.conditionlossmultipliers:Get()
             if multiplier > 0 then
