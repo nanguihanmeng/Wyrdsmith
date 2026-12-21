@@ -330,11 +330,15 @@ local function reforge_line(prefab, count, is_equipment)
     local growth = durability.HasReforgeGrowth(prefab)
     local label = growth and text_for("复铸成长 %d/%d", "Reforges %d/%d")
         or text_for("复铸记录 %d/%d", "Reforges %d/%d")
-    local recovery = is_equipment
-            and growth
-            and count == maximum
-            and text_for(" · 脱战恢复耐久", " · Repairs outside combat")
-        or ""
+    local kind = is_equipment and count == maximum and durability.ReforgeMendingKind(prefab)
+    local recovery = ""
+    if kind == "fueled" then
+        recovery = text_for(" · 脱战恢复燃料", " · Refuels outside combat")
+    elseif kind == "perishable" then
+        recovery = text_for(" · 脱战恢复保鲜", " · Refreshes outside combat")
+    elseif kind then
+        recovery = text_for(" · 脱战恢复耐久", " · Repairs outside combat")
+    end
     return string.format(label, count, maximum) .. recovery
 end
 
