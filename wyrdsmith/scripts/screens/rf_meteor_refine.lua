@@ -10,6 +10,7 @@ local Refine = require("randomforge/refinement/slot_rules")
 local DisplayState = require("randomforge/presentation/display_state")
 local Language = require("randomforge/language")
 local LinkFocus = require("randomforge/presentation/controller_focus")
+local Paging = require("randomforge/presentation/controller_paging")
 
 local PAGE_SIZE = 12
 local ScreenClass = Class(Screen, function(self, player, station, submit, craft)
@@ -342,8 +343,6 @@ function ScreenClass:Refresh()
         self.refine_slots[1],
         self.refine_slots[2],
         self.refine_slots[3],
-        self.previous,
-        self.next,
         self.close,
         self.craft_buttons[2],
         self.craft_buttons[3],
@@ -435,8 +434,18 @@ function ScreenClass:Close()
     TheFrontEnd:PopScreen(self)
 end
 
+function ScreenClass:GetHelpText()
+    if not self.pending then
+        return Paging.HelpText(self.previous, self.next)
+    end
+    return Paging.HelpText()
+end
+
 function ScreenClass:OnControl(control, down)
     if ScreenClass._base.OnControl(self, control, down) then
+        return true
+    end
+    if not self.pending and Paging.OnControl(control, down, self.previous, self.next) then
         return true
     end
     if not down and control == CONTROL_CANCEL then

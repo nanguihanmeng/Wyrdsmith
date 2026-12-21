@@ -6,6 +6,7 @@ local Survey = require("randomforge/meteors/survey")
 local Map = require("randomforge/presentation/meteor_survey_map")
 local TextFor = require("randomforge/language").Text
 local LinkFocus = require("randomforge/presentation/controller_focus")
+local Paging = require("randomforge/presentation/controller_paging")
 
 local function display_eye(image, eye)
     local inventoryitem = eye ~= nil and eye:IsValid() and eye.replica.inventoryitem or nil
@@ -229,6 +230,10 @@ function SurveyScreen:Close()
     if self.pending == nil or self.can_retry then
         TheFrontEnd:PopScreen(self)
     end
+end
+
+function SurveyScreen:GetHelpText()
+    return Paging.HelpText()
 end
 
 function SurveyScreen:OnControl(control, down)

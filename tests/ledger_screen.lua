@@ -107,7 +107,7 @@ package.loaded["widgets/redux/templates"] = {
         return button
     end,
 }
-AllRecipes, STRINGS = {}, { NAMES = { SPEAR = "长矛" } }
+AllRecipes, STRINGS = {}, { NAMES = { SPEAR = "长矛" }, UI = { HELP = { BACK = "返回" } } }
 TheSim = {
     AtlasContains = function()
         return true
@@ -118,6 +118,24 @@ GetInventoryItemAtlas = function()
 end
 MOVE_LEFT, MOVE_RIGHT, MOVE_UP, MOVE_DOWN = 1, 2, 3, 4
 CONTROL_CANCEL, CONTROL_PAUSE = 5, 6
+CONTROL_SCROLLBACK, CONTROL_SCROLLFWD = 7, 8
+local gamepad = true
+TheInput = {
+    ControllerAttached = function()
+        return gamepad
+    end,
+    GetControllerID = function()
+        return 1
+    end,
+    GetLocalizedControl = function(_, _, key)
+        return ({ [CONTROL_SCROLLBACK] = "LB", [CONTROL_SCROLLFWD] = "RB", [CONTROL_CANCEL] = "B" })[key]
+    end,
+}
+TheFrontEnd = {
+    GetSound = function()
+        return { PlaySound = function() end }
+    end,
+}
 
 local entries = { { prefab = "spear", kind = "weapon" }, { prefab = "wathgrithr_shield", kind = "hybrid" } }
 for i = 1, 23 do
@@ -146,11 +164,21 @@ local function reachable(start, ...)
     end
 end
 assert(screen.tiles[24].shown and screen.page_number.value == "1 / 2")
-reachable(screen.tiles[1], screen.tiles[24], screen.tabs.weapon, screen.tabs.fixed_armor, screen.next, screen.close)
+reachable(screen.tiles[1], screen.tiles[24], screen.tabs.weapon, screen.tabs.fixed_armor, screen.close)
 assert(screen.tiles[1].flash.shown and not screen.tiles[2].flash.shown)
+assert(screen:GetHelpText():find("RB") and not screen:GetHelpText():find("LB"))
+assert(screen:OnControl(CONTROL_SCROLLBACK, false) and screen.page == 1)
+assert(screen:OnControl(CONTROL_SCROLLFWD, true) and screen.page == 1)
+assert(screen:OnControl(CONTROL_SCROLLFWD, false) and screen.page == 2)
+assert(screen:GetHelpText():find("LB") and not screen:GetHelpText():find("RB"))
+assert(screen:OnControl(CONTROL_SCROLLFWD, false) and screen.page == 2)
+assert(screen:OnControl(CONTROL_SCROLLBACK, false) and screen.page == 1)
+gamepad = false
+assert(not screen:OnControl(CONTROL_SCROLLFWD, false) and screen.page == 1 and screen:GetHelpText() == "")
 screen.next.onclick()
+gamepad = true
 assert(screen.tiles[1].shown and not screen.tiles[2].shown and screen.page_number.value == "2 / 2")
-reachable(screen.tiles[1], screen.tabs.weapon, screen.tabs.fixed_armor, screen.previous, screen.close)
+reachable(screen.tiles[1], screen.tabs.weapon, screen.tabs.fixed_armor, screen.close)
 assert(screen.tiles[1].flash.shown and not screen.tiles[2].flash.shown)
 screen.tiles[1].onclick()
 assert(control.request[1] == "browse" and control.request[4] == "armor_23")
@@ -170,6 +198,7 @@ screen:Board(
 )
 assert(screen.damage.shown and screen.headers[1][4].value == "防护倍率" and screen.rows[1][4].value ~= "")
 reachable(screen.back, screen.damage, screen.defense, screen.close)
+assert(not screen:OnControl(CONTROL_SCROLLFWD, false) and not screen:GetHelpText():find("RB"))
 assert(screen.rows[1][5].ink[1] == 0.48 and screen.rows[1][5].value == "A" and screen.rows[1][6].ink[1] == 0.21)
 screen.damage.onclick()
 assert(screen.headers[2][4].value == "伤害倍率")

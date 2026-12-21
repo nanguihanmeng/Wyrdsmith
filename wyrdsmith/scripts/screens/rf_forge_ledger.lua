@@ -8,6 +8,7 @@ local Language = require("randomforge/language")
 local Rules = require("randomforge/equipment/quality_rules")
 local NewBadge = require("widgets/rf_ledger_new")
 local LinkFocus = require("randomforge/presentation/controller_focus")
+local Paging = require("randomforge/presentation/controller_paging")
 
 local atlas = "images/rf_forge_ledger_ui.xml"
 local text_for = Language.Text
@@ -193,7 +194,7 @@ function LedgerScreen:RefreshCatalog()
         tab:SetTextures(atlas, self.category == category and "tab_active.tex" or "tab.tex", "tab_active.tex")
     end
     local focus = self.tiles[1]
-    local buttons = { self.close, self.previous, self.next, self.tabs.weapon, self.tabs.fixed_armor }
+    local buttons = { self.close, self.tabs.weapon, self.tabs.fixed_armor }
     for index, tile in ipairs(self.tiles) do
         local slot = visible[(self.page - 1) * slots_per_page + index]
         tile.entry = slot
@@ -345,8 +346,18 @@ function LedgerScreen:Close()
     TheFrontEnd:PopScreen(self)
 end
 
+function LedgerScreen:GetHelpText()
+    if self.catalog.shown then
+        return Paging.HelpText(self.previous, self.next)
+    end
+    return Paging.HelpText()
+end
+
 function LedgerScreen:OnControl(control, down)
     if LedgerScreen._base.OnControl(self, control, down) then
+        return true
+    end
+    if self.catalog.shown and Paging.OnControl(control, down, self.previous, self.next) then
         return true
     end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then
