@@ -4,9 +4,10 @@ local control = {}
 local Widget = {}
 Widget.__index = Widget
 local function widget()
-    return setmetatable({ shown = true, inst = { DoTaskInTime = function() end } }, Widget)
+    return setmetatable({ shown = true, enabled = true, inst = { DoTaskInTime = function() end } }, Widget)
 end
 function Widget:AddChild(child)
+    child.parent = self
     return child
 end
 function Widget:Show()
@@ -16,10 +17,25 @@ function Widget:Hide()
     self.shown = false
 end
 function Widget:Disable()
-    self.disabled = true
+    self.enabled = false
 end
 function Widget:Enable()
-    self.disabled = false
+    self.enabled = true
+end
+function Widget:IsVisible()
+    return self.shown and (self.parent == nil or self.parent:IsVisible())
+end
+function Widget:SetPosition(x, y)
+    self.position = { x = x, y = y }
+end
+function Widget:GetPosition()
+    return self.position
+end
+function Widget:ClearFocusDirs()
+    self.directions = {}
+end
+function Widget:SetFocusChangeDir(direction, target)
+    self.directions[direction] = target
 end
 function Widget:SetString(value)
     self.value = value
@@ -43,7 +59,6 @@ function Widget:GetAnimState()
     return self
 end
 for _, method in ipairs({
-    "SetPosition",
     "SetSize",
     "SetClickable",
     "SetTextures",
@@ -51,9 +66,8 @@ for _, method in ipairs({
     "SetText",
     "SetTextColour",
     "ForceImageSize",
-    "SetTooltip",
+    "SetHoverText",
     "SetTexture",
-    "SetFocusChangeDir",
     "SetRegionSize",
     "SetHAlign",
     "SetScale",
@@ -115,10 +129,28 @@ local screen = require("screens/rf_forge_ledger")({}, entries, function(...)
 end, function(prefab)
     return updates[prefab]
 end)
+local function reachable(start, ...)
+    local seen, queue = { [start] = true }, { start }
+    local index = 1
+    while queue[index] ~= nil do
+        for _, target in pairs(queue[index].directions) do
+            if not seen[target] then
+                assert(target:IsVisible() and target.enabled)
+                seen[target], queue[#queue + 1] = true, target
+            end
+        end
+        index = index + 1
+    end
+    for _, target in ipairs({ ... }) do
+        assert(seen[target], "visible ledger action must be reachable by controller")
+    end
+end
 assert(screen.tiles[24].shown and screen.page_number.value == "1 / 2")
+reachable(screen.tiles[1], screen.tiles[24], screen.tabs.weapon, screen.tabs.fixed_armor, screen.next, screen.close)
 assert(screen.tiles[1].flash.shown and not screen.tiles[2].flash.shown)
 screen.next.onclick()
 assert(screen.tiles[1].shown and not screen.tiles[2].shown and screen.page_number.value == "2 / 2")
+reachable(screen.tiles[1], screen.tabs.weapon, screen.tabs.fixed_armor, screen.previous, screen.close)
 assert(screen.tiles[1].flash.shown and not screen.tiles[2].flash.shown)
 screen.tiles[1].onclick()
 assert(control.request[1] == "browse" and control.request[4] == "armor_23")
@@ -137,6 +169,7 @@ screen:Board(
     { { quality = 8, strength = 10, forger = "A", day = 3, score = 4.5, mine = true } }
 )
 assert(screen.damage.shown and screen.headers[1][4].value == "防护倍率" and screen.rows[1][4].value ~= "")
+reachable(screen.back, screen.damage, screen.defense, screen.close)
 assert(screen.rows[1][5].ink[1] == 0.48 and screen.rows[1][5].value == "A" and screen.rows[1][6].ink[1] == 0.21)
 screen.damage.onclick()
 assert(screen.headers[2][4].value == "伤害倍率")

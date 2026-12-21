@@ -5,6 +5,7 @@ local Templates = require("widgets/redux/templates")
 local Survey = require("randomforge/meteors/survey")
 local Map = require("randomforge/presentation/meteor_survey_map")
 local TextFor = require("randomforge/language").Text
+local LinkFocus = require("randomforge/presentation/controller_focus")
 
 local function display_eye(image, eye)
     local inventoryitem = eye ~= nil and eye:IsValid() and eye.replica.inventoryitem or nil
@@ -74,8 +75,6 @@ local SurveyScreen = Class(Screen, function(self, player, submit)
         self:Close()
     end, TextFor("关闭", "Close"), { 140, 50 }))
     self.close:SetPosition(140, -198)
-    self.default_focus = self.close
-
     local function refresh()
         self:RefreshEyes()
     end
@@ -85,6 +84,14 @@ local SurveyScreen = Class(Screen, function(self, player, submit)
     self:RefreshEyes()
     self:ShowResults(Map.Get(), true)
 end)
+
+function SurveyScreen:RefreshFocus()
+    local buttons = { self.slot, self.pay, self.open_map, self.close }
+    for _, choice in ipairs(self.choices) do
+        buttons[#buttons + 1] = choice
+    end
+    LinkFocus(self, self.choices[1].eye and self.choices[1] or self.close, buttons)
+end
 
 function SurveyScreen:RefreshEyes()
     local inventory = self.player.replica.inventory
@@ -155,6 +162,7 @@ function SurveyScreen:RefreshPayment()
     else
         self.pay:Disable()
     end
+    self:RefreshFocus()
 end
 
 function SurveyScreen:ShowResults(result, show_previous)
@@ -174,6 +182,7 @@ function SurveyScreen:ShowResults(result, show_previous)
         end
     end
     self.rows:SetString(table.concat(rows, "\n"))
+    self:RefreshFocus()
 end
 
 function SurveyScreen:WaitFor(id, can_retry)

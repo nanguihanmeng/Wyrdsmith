@@ -38,7 +38,7 @@ local function has_update(prefab)
     return updates[board] == true and not seen[board]
 end
 
-function M.Focus(item)
+function M.Focus(item, retry)
     if send == nil or item == nil or not item:IsValid() or catalog.by_prefab[item.prefab] == nil then
         return
     end
@@ -47,7 +47,7 @@ function M.Focus(item)
     if previous and previous.received_at and GetTime() - previous.received_at < rank_cache_time then
         return
     end
-    ranks[item] = { value = previous and previous.value }
+    ranks[item] = { value = previous and previous.value, requested_at = GetTime(), retried = retry }
     send("rank", item)
     return true
 end
@@ -136,6 +136,17 @@ function M.RankLine(item)
     elseif value == "outside" then
         return TextFor("历史锻造榜 · 未进前十", "Forge Ledger · Outside the top ten")
     end
+end
+
+function M.ControllerRankLine(item, focus_changed)
+    use_world()
+    local entry = ranks[item]
+    if entry == nil or focus_changed then
+        M.Focus(item)
+    elseif entry.received_at == nil and not entry.retried and GetTime() - entry.requested_at >= rank_retry_delay then
+        M.Focus(item, true)
+    end
+    return M.RankLine(item)
 end
 
 function M.Receive(event, ...)

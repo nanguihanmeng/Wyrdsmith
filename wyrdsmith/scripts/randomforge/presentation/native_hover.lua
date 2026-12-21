@@ -1,7 +1,7 @@
 -- D82 thin native adapter.
 --
 -- There is deliberately no card, no position math and no follow handler here.
--- Inventory/container/controller tooltips use ItemTile's own tooltip string;
+-- Mouse inventory and container tooltips use ItemTile's own tooltip string;
 -- ground tooltips use the native Hoverer OnUpdate hook.  The native font,
 -- quality colour, scale, mouse following and action hint stay untouched.
 local Rules = require("randomforge/equipment/quality_rules")
@@ -55,10 +55,7 @@ local function expanded_now(inp)
         return false
     end
     if controller_attached(inp) then
-        return type(inp.IsControlPressed) == "function"
-                and CONTROL_FORCE_INSPECT ~= nil
-                and inp:IsControlPressed(CONTROL_FORCE_INSPECT)
-            or false
+        return type(inp.IsControlPressed) == "function" and inp:IsControlPressed(CONTROL_CAM_AND_INV_MODIFIER) or false
     end
     return shift_down(inp)
 end
@@ -187,7 +184,7 @@ end
 -- Single formatter for both native entry points.  It samples identity,
 -- display values and history once and returns the formatted block plus the
 -- inputs the tile path needs for its signature.
-local function format_item(item)
+function M.FormatItem(item, controller)
     local q, s, code = read_state(item)
     if q == nil then
         return nil
@@ -200,7 +197,7 @@ local function format_item(item)
         history, status, reforges = read_history(item)
     end
     local can_reforge = expanded and Reforge.CanOffer(item)
-    local block = Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge)
+    local block = Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge, controller)
     local show_effects = expanded and not (item.prefab == "lighter" and item:HasTag("fueldepleted"))
     local count = State.ReadRefineSlots ~= nil and State.ReadRefineSlots(item) or 1
     for slot = 1, count do
@@ -222,7 +219,7 @@ local function build_block(tile)
         return nil
     end
 
-    local block, q, s, code, values, expanded = format_item(tile.item)
+    local block, q, s, code, values, expanded = M.FormatItem(tile.item)
     if q == nil then
         tile._rf_native_sig = nil
         return nil
@@ -254,8 +251,7 @@ end
 
 -- The native ItemTile:UpdateTooltip already calls GetDescriptionString and
 -- stores the result with SetTooltip.  Wrapping only GetDescriptionString
--- therefore covers both the direct controller/container callers and the
--- HUD tooltip path with one text assembly.
+-- therefore keeps the mouse HUD tooltip path in one place.
 function M.InstallTile(tile)
     if tile == nil or tile._rf_native_tile then
         return
@@ -463,7 +459,7 @@ local function update_ground(hoverer)
     local item = ground_target(owner)
     local block, q
     if item ~= nil then
-        block, q = format_item(item)
+        block, q = M.FormatItem(item)
         if block == "" then
             block = nil
         end
