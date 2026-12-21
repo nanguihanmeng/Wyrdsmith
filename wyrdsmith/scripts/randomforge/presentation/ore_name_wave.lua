@@ -2,6 +2,7 @@ local Catalog = require("randomforge/meteors/catalog")
 local Text = require("widgets/text")
 
 local M = {}
+local RARE = 2
 local MYTHIC = 3
 local WAVE_SPEED = 0.3
 local WAVE_STEP = 0.15
@@ -49,12 +50,16 @@ local function prepare_label(parent, label, font_size, value)
     return label
 end
 
-local function layout(text, state, line, first, last)
+local function layout(text, state, line, first, last, tier)
     local title, hints = line:match("^([^\n]*)\n(.*)$")
     title = title or line
     local segments = { line:sub(1, first - 1) }
-    for character in line:sub(first, last):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        segments[#segments + 1] = character
+    if tier == RARE then
+        segments[#segments + 1] = line:sub(first, last)
+    else
+        for character in line:sub(first, last):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+            segments[#segments + 1] = character
+        end
     end
     local last_glyph = #segments
     segments[#segments + 1] = title:sub(last + 1)
@@ -94,9 +99,10 @@ local function layout(text, state, line, first, last)
     state.font, state.size = text.font, size
     state.last_glyph = last_glyph
     state.segments = segments
+    state.tier = tier
 end
 
-local function animate_line(text, state, line, first, last, dt)
+local function animate_line(text, state, line, first, last, dt, tier)
     if
         not state.active
         or state.line ~= line
@@ -104,8 +110,9 @@ local function animate_line(text, state, line, first, last, dt)
         or state.last ~= last
         or state.font ~= text.font
         or state.size ~= text:GetSize()
+        or state.tier ~= tier
     then
-        layout(text, state, line, first, last)
+        layout(text, state, line, first, last, tier)
     end
     state.phase = (state.phase + dt * WAVE_SPEED) % 1
     local colour = text:GetColour()
@@ -114,19 +121,23 @@ local function animate_line(text, state, line, first, last, dt)
     if state.hints ~= nil and state.hints.shown then
         state.hints:SetColour(colour)
     end
-    local glyph = 0
-    for index = 2, state.last_glyph do
-        if state.segments[index] == " " or state.segments[index] == "·" then
-            state.labels[index]:SetColour(colour)
-        else
-            local angle = (glyph * WAVE_STEP - state.phase) * FULL_TURN
-            state.labels[index]:SetColour(
-                0.79 + 0.21 * math.cos(angle),
-                0.79 + 0.21 * math.cos(angle - FULL_TURN / 3),
-                0.79 + 0.21 * math.cos(angle + FULL_TURN / 3),
-                colour[4]
-            )
-            glyph = glyph + 1
+    if tier == RARE then
+        state.labels[2]:SetColour(1, 0.90, 0.55, colour[4])
+    else
+        local glyph = 0
+        for index = 2, state.last_glyph do
+            if state.segments[index] == " " or state.segments[index] == "·" then
+                state.labels[index]:SetColour(colour)
+            else
+                local angle = (glyph * WAVE_STEP - state.phase) * FULL_TURN
+                state.labels[index]:SetColour(
+                    0.79 + 0.21 * math.cos(angle),
+                    0.79 + 0.21 * math.cos(angle - FULL_TURN / 3),
+                    0.79 + 0.21 * math.cos(angle + FULL_TURN / 3),
+                    colour[4]
+                )
+                glyph = glyph + 1
+            end
         end
     end
     -- Keep the native line in place so Hoverer still measures and clamps it.
@@ -143,28 +154,29 @@ local function update_wave(hoverer, state, dt)
         or hoverer.forcehide
         or not text.shown
         or type(line) ~= "string"
-        or not line:find(state.prefix, 1, true)
         or text:GetString() ~= line
     then
         hide(text, state)
         return
     end
     local item = get_target(hoverer)
-    if item == nil or not item:IsValid() or Catalog.OreTier(item.prefab) ~= MYTHIC then
+    local tier = item ~= nil and item:IsValid() and Catalog.OreTier(item.prefab)
+    if tier ~= RARE and tier ~= MYTHIC then
         hide(text, state)
         return
     end
+    local prefix = Catalog.OreNamePrefix(tier)
     local name = item:GetDisplayName()
     local first, last = line:match("^[^\n]*"):find(name, 1, true)
-    if first ~= nil and name:sub(1, #state.prefix) == state.prefix and #name > #state.prefix then
-        animate_line(text, state, line, first, last, dt or 0)
+    if first ~= nil and name:sub(1, #prefix) == prefix and #name > #prefix then
+        animate_line(text, state, line, first, last, dt or 0, tier)
     else
         hide(text, state)
     end
 end
 
 function M.Install(hoverer)
-    local state = { labels = {}, phase = 0, prefix = Catalog.OreNamePrefix(MYTHIC) }
+    local state = { labels = {}, phase = 0 }
     local update = hoverer.OnUpdate
     hoverer.OnUpdate = function(self, dt, ...)
         local result = update(self, dt, ...)

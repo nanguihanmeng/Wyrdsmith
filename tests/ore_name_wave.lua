@@ -126,7 +126,17 @@ assert(native.children[11]:GetString() == "Inspect" and native.children[11].y < 
 line = rare:GetDisplayName()
 owner._rf_ui_hover_tile.item = rare
 hoverer:OnUpdate(0.5)
-assert(native.alpha == 1 and not native.children[2].shown and not native.children[6].shown)
+assert(native.alpha == 0 and native.children[2]:GetString() == "珍品 · 铁脉晶")
+local yellow = native.children[2]:GetColour()
+assert(yellow[1] == 1 and yellow[2] == 0.90 and yellow[3] == 0.55)
+hoverer:OnUpdate(0.5)
+assert(native.children[2]:GetColour()[2] == yellow[2] and not native.children[6].shown)
+
+local common = ore(1, "灰铁矿")
+line = common:GetDisplayName()
+owner._rf_ui_hover_tile.item = common
+hoverer:OnUpdate(0)
+assert(native.alpha == 1 and not native.children[2].shown)
 
 tooltip = nil
 ground = mythic
