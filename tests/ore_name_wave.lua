@@ -1,0 +1,137 @@
+package.path = "wyrdsmith/scripts/?.lua;" .. package.path
+
+local Language = require("randomforge/language")
+local Catalog = require("randomforge/meteors/catalog")
+for family in pairs(Catalog.Families) do
+    for tier = 1, 3 do
+        assert(Catalog.OreTier(Catalog.OrePrefab(family, tier)) == tier)
+    end
+end
+assert(Catalog.OreTier(Catalog.Rock) == nil and Catalog.OreTier("rf_meteor_other_3") == nil)
+assert(Catalog.OreNamePrefix(1) == "凡品 · " and Catalog.OreNamePrefix(2) == "珍品 · ")
+Language.Configure("en")
+assert(Catalog.OreNamePrefix(3) == "Mythic · ")
+Language.Configure("zh")
+
+local function text_widget(font, size)
+    local text = { font = font, size = size, shown = true, children = {}, colour = { 1, 1, 1, 1 } }
+    function text:AddChild(child)
+        self.children[#self.children + 1] = child
+        return child
+    end
+    function text:SetClickable() end
+    function text:SetFont(value)
+        self.font = value
+    end
+    function text:SetSize(value)
+        self.size = value
+    end
+    function text:GetSize()
+        return self.size
+    end
+    function text:SetString(value)
+        self.string = value
+    end
+    function text:GetString()
+        return self.string
+    end
+    function text:GetRegionSize()
+        local _, newlines = self.string:gsub("\n", "")
+        return #self.string, self.size * (newlines + 1)
+    end
+    function text:SetPosition(x, y)
+        self.x = x
+        self.y = y
+    end
+    function text:Show()
+        self.shown = true
+    end
+    function text:Hide()
+        self.shown = false
+    end
+    function text:GetColour()
+        return self.colour
+    end
+    function text:SetColour(r, g, b, a)
+        self.colour = type(r) == "table" and r or { r, g, b, a }
+        self.alpha = self.colour[4]
+    end
+    function text:SetAlpha(a)
+        self.alpha = a
+    end
+    return text
+end
+package.loaded["widgets/text"] = text_widget
+
+local function ore(tier, name)
+    return {
+        prefab = Catalog.OrePrefab("rocky", tier),
+        IsValid = function()
+            return true
+        end,
+        GetDisplayName = function()
+            return Catalog.OreNamePrefix(tier) .. name
+        end,
+    }
+end
+
+local OreNameWave = require("randomforge/presentation/ore_name_wave")
+local mythic = ore(3, "裂山髓")
+local rare = ore(2, "铁脉晶")
+local tooltip, ground, hud_under_mouse
+TheInput = {
+    GetWorldEntityUnderMouse = function()
+        return ground
+    end,
+    GetHUDEntityUnderMouse = function()
+        return hud_under_mouse
+    end,
+}
+local native = text_widget("font", 30)
+local owner = {
+    HUD = { controls = {
+        GetTooltip = function()
+            return tooltip
+        end,
+    } },
+    components = { playercontroller = { GetHoverTextOverride = function() end } },
+    _rf_ui_hover_tile = { focus = true, item = mythic },
+}
+local hoverer = { owner = owner, shown = true, text = native }
+local line = mythic:GetDisplayName()
+function hoverer:OnUpdate()
+    self.str = line
+    native:SetString(line)
+    native:SetColour(1, 1, 1, 1)
+    return "native result"
+end
+
+OreNameWave.Install(hoverer)
+tooltip = line
+assert(hoverer:OnUpdate(0) == "native result")
+assert(native.alpha == 0 and native:GetString() == line and #native.children == 5)
+assert(native.children[1]:GetString() == "神品 · " and native.children[2]:GetString() == "裂")
+assert(native.children[2]:GetColour()[1] ~= native.children[3]:GetColour()[1])
+local red = native.children[2]:GetColour()[1]
+hoverer:OnUpdate(0.5)
+assert(#native.children == 5 and native.children[2]:GetColour()[1] ~= red)
+
+line = line .. "\nInspect"
+hoverer:OnUpdate(0)
+assert(native.alpha == 0 and native.children[2].shown and native:GetString() == line)
+assert(native.children[6]:GetString() == "Inspect" and native.children[6].y < native.children[2].y)
+
+line = rare:GetDisplayName()
+owner._rf_ui_hover_tile.item = rare
+hoverer:OnUpdate(0.5)
+assert(native.alpha == 1 and not native.children[2].shown and not native.children[6].shown)
+
+tooltip = nil
+ground = mythic
+line = "Pick up " .. mythic:GetDisplayName()
+hoverer:OnUpdate(0)
+assert(native.alpha == 0 and native.children[1]:GetString() == "Pick up 神品 · ")
+hud_under_mouse = {}
+hoverer:OnUpdate(0)
+assert(native.alpha == 1 and not native.children[2].shown)
+print("Meteor ore quality labels and hover animation passed.")

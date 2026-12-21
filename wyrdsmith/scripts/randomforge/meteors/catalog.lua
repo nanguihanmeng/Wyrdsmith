@@ -1,4 +1,12 @@
+local Language = require("randomforge/language")
+
 local Catalog = {}
+
+local ore_grades = {
+    { "凡品", "Common" },
+    { "珍品", "Rare" },
+    { "神品", "Mythic" },
+}
 
 Catalog.Rock = "rf_celestial_meteor"
 Catalog.Bank = "rf_meteor"
@@ -98,6 +106,19 @@ Catalog.Families = {
 
 function Catalog.OrePrefab(family, quality)
     return "rf_meteor_" .. family .. "_" .. quality
+end
+
+function Catalog.OreTier(prefab)
+    if type(prefab) ~= "string" then
+        return nil
+    end
+    local family, tier = prefab:match("^rf_meteor_([a-z]+)_([123])$")
+    return family ~= nil and Catalog.Families[family] ~= nil and tonumber(tier) or nil
+end
+
+function Catalog.OreNamePrefix(tier)
+    local grade = ore_grades[tier]
+    return Language.Text(grade[1], grade[2]) .. " · "
 end
 
 return Catalog

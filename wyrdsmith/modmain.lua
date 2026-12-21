@@ -326,6 +326,7 @@ if not G.TheNet:IsDedicated() then
         end)
     end
     local NativeHover = G.require("randomforge/presentation/native_hover")
+    local OreNameWave = G.require("randomforge/presentation/ore_name_wave")
     local LedgerClient = G.require("randomforge/presentation/ledger_client")
     Assets[#Assets + 1] = Asset("ATLAS", LedgerBook.atlas)
     Assets[#Assets + 1] = Asset("IMAGE", "images/rf_forge_ledger_ui.tex")
@@ -340,5 +341,6 @@ if not G.TheNet:IsDedicated() then
     end)
     AddClassPostConstruct("widgets/hoverer", function(hoverer)
         NativeHover.InstallHoverer(hoverer)
+        OreNameWave.Install(hoverer)
     end)
 end
