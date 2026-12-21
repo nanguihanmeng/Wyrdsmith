@@ -109,17 +109,19 @@ end
 OreNameWave.Install(hoverer)
 tooltip = line
 assert(hoverer:OnUpdate(0) == "native result")
-assert(native.alpha == 0 and native:GetString() == line and #native.children == 5)
-assert(native.children[1]:GetString() == "神品 · " and native.children[2]:GetString() == "裂")
+assert(native.alpha == 0 and native:GetString() == line and #native.children == 10)
+assert(native.children[2]:GetString() == "神" and native.children[3]:GetString() == "品")
+assert(native.children[5]:GetString() == "·" and native.children[5]:GetColour()[1] == 1)
+assert(native.children[7]:GetString() == "裂")
 assert(native.children[2]:GetColour()[1] ~= native.children[3]:GetColour()[1])
 local red = native.children[2]:GetColour()[1]
 hoverer:OnUpdate(0.5)
-assert(#native.children == 5 and native.children[2]:GetColour()[1] ~= red)
+assert(#native.children == 10 and native.children[2]:GetColour()[1] ~= red)
 
 line = line .. "\nInspect"
 hoverer:OnUpdate(0)
 assert(native.alpha == 0 and native.children[2].shown and native:GetString() == line)
-assert(native.children[6]:GetString() == "Inspect" and native.children[6].y < native.children[2].y)
+assert(native.children[11]:GetString() == "Inspect" and native.children[11].y < native.children[2].y)
 
 line = rare:GetDisplayName()
 owner._rf_ui_hover_tile.item = rare
@@ -130,7 +132,7 @@ tooltip = nil
 ground = mythic
 line = "Pick up " .. mythic:GetDisplayName()
 hoverer:OnUpdate(0)
-assert(native.alpha == 0 and native.children[1]:GetString() == "Pick up 神品 · ")
+assert(native.alpha == 0 and native.children[1]:GetString() == "Pick up ")
 hud_under_mouse = {}
 hoverer:OnUpdate(0)
 assert(native.alpha == 1 and not native.children[2].shown)

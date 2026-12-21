@@ -93,6 +93,7 @@ local function layout(text, state, line, first, last)
     state.line, state.first, state.last = line, first, last
     state.font, state.size = text.font, size
     state.last_glyph = last_glyph
+    state.segments = segments
 end
 
 local function animate_line(text, state, line, first, last, dt)
@@ -113,14 +114,20 @@ local function animate_line(text, state, line, first, last, dt)
     if state.hints ~= nil and state.hints.shown then
         state.hints:SetColour(colour)
     end
+    local glyph = 0
     for index = 2, state.last_glyph do
-        local angle = ((index - 2) * WAVE_STEP - state.phase) * FULL_TURN
-        state.labels[index]:SetColour(
-            0.79 + 0.21 * math.cos(angle),
-            0.79 + 0.21 * math.cos(angle - FULL_TURN / 3),
-            0.79 + 0.21 * math.cos(angle + FULL_TURN / 3),
-            colour[4]
-        )
+        if state.segments[index] == " " or state.segments[index] == "·" then
+            state.labels[index]:SetColour(colour)
+        else
+            local angle = (glyph * WAVE_STEP - state.phase) * FULL_TURN
+            state.labels[index]:SetColour(
+                0.79 + 0.21 * math.cos(angle),
+                0.79 + 0.21 * math.cos(angle - FULL_TURN / 3),
+                0.79 + 0.21 * math.cos(angle + FULL_TURN / 3),
+                colour[4]
+            )
+            glyph = glyph + 1
+        end
     end
     -- Keep the native line in place so Hoverer still measures and clamps it.
     text:SetAlpha(0)
@@ -150,7 +157,7 @@ local function update_wave(hoverer, state, dt)
     local name = item:GetDisplayName()
     local first, last = line:match("^[^\n]*"):find(name, 1, true)
     if first ~= nil and name:sub(1, #state.prefix) == state.prefix and #name > #state.prefix then
-        animate_line(text, state, line, first + #state.prefix, last, dt or 0)
+        animate_line(text, state, line, first, last, dt or 0)
     else
         hide(text, state)
     end
