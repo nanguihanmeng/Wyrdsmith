@@ -9,6 +9,8 @@ local LighterState = require("randomforge/equipment/lighter_state")
 local Refine = require("randomforge/refinement/slot_rules")
 local DisplayState = require("randomforge/presentation/display_state")
 local Language = require("randomforge/language")
+local Catalog = require("randomforge/meteors/catalog")
+local QualityText = require("randomforge/presentation/quality_text")
 
 local PAGE_SIZE = 12
 local ScreenClass = Class(Screen, function(self, player, station, submit, craft)
@@ -45,6 +47,10 @@ local ScreenClass = Class(Screen, function(self, player, station, submit, craft)
         end)
     )
     self.hammer:SetPosition(295, 126)
+
+    self.mineral_grade = self.dialog:AddChild(QualityText())
+    self.mineral_grade:SetPosition(-110, 210)
+    self.mineral_grade:Hide()
 
     self.description = self.dialog:AddChild(Text(CHATFONT, 26))
     self.description:SetPosition(0, 60)
@@ -251,6 +257,14 @@ function ScreenClass:Refresh()
     self.numeric_preview = self.feedback == nil
         and profile ~= nil
         and (profile.damage_bonus ~= nil or profile.planar ~= nil)
+    local tier = ore ~= nil and Catalog.OreTier(ore.prefab)
+    if tier ~= nil and tier ~= false then
+        self.mineral_grade:SetContent("「" .. Catalog.OreGrade(tier) .. "」", tier, CHATFONT, 20, nil, true)
+        self.mineral_grade:Show()
+    else
+        self.mineral_grade:SetContent("", nil, CHATFONT, 20)
+        self.mineral_grade:Hide()
+    end
     ShowItem(self.equipment.picture, equipment)
     ShowItem(self.mineral.picture, ore)
     ShowItem(self.preview.picture, code ~= nil and equipment or self.finished)

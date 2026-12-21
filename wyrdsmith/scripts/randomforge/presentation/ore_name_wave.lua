@@ -1,12 +1,8 @@
 local Catalog = require("randomforge/meteors/catalog")
-local Text = require("widgets/text")
+local OreInfo = require("randomforge/presentation/ore_info")
+local QualityText = require("randomforge/presentation/quality_text")
 
 local M = {}
-local RARE = 2
-local MYTHIC = 3
-local WAVE_SPEED = 0.3
-local WAVE_STEP = 0.15
-local FULL_TURN = 2 * math.pi
 
 local function get_target(hoverer)
     local owner = hoverer.owner
@@ -29,120 +25,57 @@ local function hide(text, state)
         for _, label in ipairs(state.labels) do
             label:Hide()
         end
-        if state.hints ~= nil then
-            state.hints:Hide()
-        end
         text:SetColour(text:GetColour())
         state.active = false
     end
 end
 
-local function prepare_label(parent, label, font_size, value)
-    if label == nil then
-        label = parent:AddChild(Text(parent.font, font_size))
-        label:SetClickable(false)
-    else
-        label:SetFont(parent.font)
-        label:SetSize(font_size)
+local function layout(text, state, line, first, last, tier, quality_line, grade)
+    local lines = {}
+    for row in (line .. "\n"):gmatch("(.-)\n") do
+        lines[#lines + 1] = row
     end
-    label:SetString(value)
-    label:Show()
-    return label
-end
-
-local function layout(text, state, line, first, last, tier)
-    local title, hints = line:match("^([^\n]*)\n(.*)$")
-    title = title or line
-    local segments = { line:sub(1, first - 1) }
-    if tier == RARE then
-        segments[#segments + 1] = line:sub(first, last)
-    else
-        for character in line:sub(first, last):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-            segments[#segments + 1] = character
-        end
-    end
-    local last_glyph = #segments
-    segments[#segments + 1] = title:sub(last + 1)
-
     local size = text:GetSize()
     local font_size = size / (LOC ~= nil and LOC.GetTextScale() or 1)
-    local widths = {}
-    local total = 0
-    local title_height = 0
-    for index, segment in ipairs(segments) do
-        local label = prepare_label(text, state.labels[index], font_size, segment)
-        state.labels[index] = label
-        local width, height = label:GetRegionSize()
-        widths[index] = segment ~= "" and width or 0
-        total = total + widths[index]
-        title_height = math.max(title_height, height)
+    local _, full_height = text:GetRegionSize()
+    local line_height = full_height / #lines
+    local count = 0
+    local function row_layout(row, spans)
+        local widths, total = {}, 0
+        for index, span in ipairs(spans) do
+            count = count + 1
+            local label = state.labels[count]
+            if label == nil then
+                label = text:AddChild(QualityText())
+                state.labels[count] = label
+            end
+            label:SetContent(span[1], span[2], text.font, font_size, text:GetColour(), false)
+            label:Show()
+            local width = label:GetTextSize()
+            widths[index], total = width, total + width
+        end
+        local left = -total / 2
+        local start = count - #spans
+        for index, width in ipairs(widths) do
+            state.labels[start + index]:SetPosition(left + width / 2, full_height / 2 - (row - 0.5) * line_height, 0)
+            left = left + width
+        end
     end
-    local title_y = 0
-    if hints ~= nil and hints ~= "" then
-        state.hints = prepare_label(text, state.hints, font_size, hints)
-        local _, full_height = text:GetRegionSize()
-        local _, hint_height = state.hints:GetRegionSize()
-        state.hints:SetPosition(0, (hint_height - full_height) / 2, 0)
-        title_y = (full_height - title_height) / 2
-    elseif state.hints ~= nil then
-        state.hints:Hide()
+    for row, value in ipairs(lines) do
+        if row == 1 then
+            row_layout(row, { { value:sub(1, first - 1) }, { value:sub(first, last), tier }, { value:sub(last + 1) } })
+        elseif quality_line ~= nil and value == quality_line then
+            local prefix = value:sub(1, #value - #grade)
+            row_layout(row, { { prefix }, { grade, tier } })
+        else
+            row_layout(row, { { value } })
+        end
     end
-    local left = -total / 2
-    for index, width in ipairs(widths) do
-        state.labels[index]:SetPosition(left + width / 2, title_y, 0)
-        left = left + width
-    end
-    for index = #segments + 1, #state.labels do
+    for index = count + 1, #state.labels do
         state.labels[index]:Hide()
     end
     state.line, state.first, state.last = line, first, last
-    state.font, state.size = text.font, size
-    state.last_glyph = last_glyph
-    state.segments = segments
-    state.tier = tier
-end
-
-local function animate_line(text, state, line, first, last, dt, tier)
-    if
-        not state.active
-        or state.line ~= line
-        or state.first ~= first
-        or state.last ~= last
-        or state.font ~= text.font
-        or state.size ~= text:GetSize()
-        or state.tier ~= tier
-    then
-        layout(text, state, line, first, last, tier)
-    end
-    state.phase = (state.phase + dt * WAVE_SPEED) % 1
-    local colour = text:GetColour()
-    state.labels[1]:SetColour(colour)
-    state.labels[state.last_glyph + 1]:SetColour(colour)
-    if state.hints ~= nil and state.hints.shown then
-        state.hints:SetColour(colour)
-    end
-    if tier == RARE then
-        state.labels[2]:SetColour(1, 0.90, 0.55, colour[4])
-    else
-        local glyph = 0
-        for index = 2, state.last_glyph do
-            if state.segments[index] == " " or state.segments[index] == "·" then
-                state.labels[index]:SetColour(colour)
-            else
-                local angle = (glyph * WAVE_STEP - state.phase) * FULL_TURN
-                state.labels[index]:SetColour(
-                    0.79 + 0.21 * math.cos(angle),
-                    0.79 + 0.21 * math.cos(angle - FULL_TURN / 3),
-                    0.79 + 0.21 * math.cos(angle + FULL_TURN / 3),
-                    colour[4]
-                )
-                glyph = glyph + 1
-            end
-        end
-    end
-    -- Keep the native line in place so Hoverer still measures and clamps it.
-    text:SetAlpha(0)
-    state.active = true
+    state.font, state.size, state.tier = text.font, size, tier
 end
 
 local function update_wave(hoverer, state, dt)
@@ -161,25 +94,45 @@ local function update_wave(hoverer, state, dt)
     end
     local item = get_target(hoverer)
     local tier = item ~= nil and item:IsValid() and Catalog.OreTier(item.prefab)
-    if tier ~= RARE and tier ~= MYTHIC then
+    if tier ~= 2 and tier ~= 3 then
         hide(text, state)
         return
     end
     local name = item:GetDisplayName()
     local first, last = line:match("^[^\n]*"):find(name, 1, true)
-    if first ~= nil then
-        animate_line(text, state, line, first, last, dt or 0, tier)
-    else
+    if first == nil then
         hide(text, state)
+        return
     end
+    if
+        not state.active
+        or state.line ~= line
+        or state.first ~= first
+        or state.last ~= last
+        or state.font ~= text.font
+        or state.size ~= text:GetSize()
+        or state.tier ~= tier
+    then
+        local prefix, grade = OreInfo.QualityLine(item.prefab)
+        layout(text, state, line, first, last, tier, prefix and (prefix .. grade), grade)
+    end
+    local colour = text:GetColour()
+    for _, label in ipairs(state.labels) do
+        if label.shown then
+            label:UpdateColour(dt, colour)
+        end
+    end
+    -- Preserve native measurement and placement.
+    text:SetAlpha(0)
+    state.active = true
 end
 
 function M.Install(hoverer)
-    local state = { labels = {}, phase = 0 }
+    local state = { labels = {} }
     local update = hoverer.OnUpdate
     hoverer.OnUpdate = function(self, dt, ...)
         local result = update(self, dt, ...)
-        update_wave(self, state, dt)
+        update_wave(self, state, dt or 0)
         return result
     end
 end

@@ -23,7 +23,8 @@ for family in pairs(Catalog.Families) do
     end
 end
 assert(OreInfo.Describe("unknown") == nil)
-assert(OreInfo.Describe("rf_meteor_mosaic_2"):find("适配：武器", 1, true))
+assert(OreInfo.Describe("rf_meteor_mosaic_2"):find("适配：近战武器", 1, true))
+assert(OreInfo.Describe("rf_meteor_dragonfly_1"):find("适配：近战武器", 1, true))
 assert(OreInfo.Describe("rf_meteor_marsh_3"):find("适配：有防水属性的盔甲", 1, true))
 assert(OreInfo.Describe("rf_meteor_grass_1"):find("适配：武器、盔甲", 1, true))
 assert(OreInfo.Describe("rf_meteor_mosaic_2"):find("普通伤害 +10%", 1, true))
@@ -32,13 +33,49 @@ local english = OreInfo.Describe("rf_meteor_mosaic_2")
 assert(english:find("Quality: 「Rare」", 1, true) and english:find("Normal damage +10%", 1, true))
 Language.Configure("zh")
 
+local Widget = {}
+function Widget._ctor(self)
+    self.children = {}
+    self.shown = true
+end
+function Widget:AddChild(child)
+    self.children[#self.children + 1] = child
+    return child
+end
+function Widget:SetPosition(x, y)
+    self.x, self.y = x, y
+end
+function Widget:Show()
+    self.shown = true
+end
+function Widget:Hide()
+    self.shown = false
+end
+function Widget:StartUpdating()
+    self.updating = true
+end
+function Widget:StopUpdating()
+    self.updating = false
+end
+function Widget:SetClickable() end
+function Class(base, ctor)
+    local class = setmetatable({}, { __index = base })
+    return setmetatable(class, {
+        __index = base,
+        __call = function(_, ...)
+            local instance = setmetatable({}, { __index = class })
+            ctor(instance, ...)
+            return instance
+        end,
+    })
+end
+package.loaded["widgets/widget"] = Widget
+
 local function text_widget(font, size)
-    local text = { font = font, size = size, shown = true, children = {}, colour = { 1, 1, 1, 1 } }
-    function text:AddChild(child)
-        self.children[#self.children + 1] = child
-        return child
-    end
-    function text:SetClickable() end
+    local text = setmetatable(
+        { font = font, size = size, shown = true, children = {}, colour = { 1, 1, 1, 1 } },
+        { __index = Widget }
+    )
     function text:SetFont(value)
         self.font = value
     end
@@ -55,18 +92,8 @@ local function text_widget(font, size)
         return self.string
     end
     function text:GetRegionSize()
-        local _, newlines = self.string:gsub("\n", "")
-        return #self.string, self.size * (newlines + 1)
-    end
-    function text:SetPosition(x, y)
-        self.x = x
-        self.y = y
-    end
-    function text:Show()
-        self.shown = true
-    end
-    function text:Hide()
-        self.shown = false
+        local _, newlines = (self.string or ""):gsub("\n", "")
+        return #(self.string or ""), self.size * (newlines + 1)
     end
     function text:GetColour()
         return self.colour
@@ -82,6 +109,20 @@ local function text_widget(font, size)
 end
 package.loaded["widgets/text"] = text_widget
 
+local QualityText = require("randomforge/presentation/quality_text")
+local styled = QualityText()
+styled:SetContent("任意 ABC", 3, "font", 30, nil, true)
+assert(styled.updating and #styled.labels == 6)
+assert(styled.labels[1]:GetString() == "任" and styled.labels[2]:GetString() == "意")
+local red = styled.labels[1]:GetColour()[1]
+styled:OnUpdate(0.5)
+assert(styled.labels[1]:GetColour()[1] ~= red)
+styled:SetContent("Rare", 2, "font", 30, nil, true)
+assert(not styled.updating and styled.labels[1]:GetString() == "Rare" and not styled.labels[2].shown)
+assert(styled.labels[1]:GetColour()[2] == 0.90)
+styled:SetContent("Plain", 1, "font", 30, { 0.5, 0.6, 0.7, 1 })
+assert(styled.labels[1]:GetColour()[1] == 0.5)
+
 local function ore(tier, name)
     return {
         prefab = Catalog.OrePrefab("rocky", tier),
@@ -93,10 +134,8 @@ local function ore(tier, name)
         end,
     }
 end
-
 local OreNameWave = require("randomforge/presentation/ore_name_wave")
-local mythic = ore(3, "裂山髓")
-local rare = ore(2, "铁脉晶")
+local mythic, rare = ore(3, "裂山髓"), ore(2, "铁脉晶")
 local tooltip, ground, hud_under_mouse
 TheInput = {
     GetWorldEntityUnderMouse = function()
@@ -124,43 +163,37 @@ function hoverer:OnUpdate()
     native:SetColour(1, 1, 1, 1)
     return "native result"
 end
-
 OreNameWave.Install(hoverer)
 tooltip = line
 assert(hoverer:OnUpdate(0) == "native result")
-assert(native.alpha == 0 and native:GetString() == line and #native.children == 5)
-assert(native.children[2]:GetString() == "裂" and native.children[3]:GetString() == "山")
-assert(native.children[4]:GetString() == "髓")
-assert(native.children[2]:GetColour()[1] ~= native.children[3]:GetColour()[1])
-local red = native.children[2]:GetColour()[1]
+assert(native.alpha == 0 and native:GetString() == line)
+local title = native.children[2]
+assert(title.value == "裂山髓" and title.tier == 3)
+red = title.labels[1]:GetColour()[1]
 hoverer:OnUpdate(0.5)
-assert(#native.children == 5 and native.children[2]:GetColour()[1] ~= red)
+assert(title.labels[1]:GetColour()[1] ~= red)
 
-line = line .. "\nInspect"
+line = mythic:GetDisplayName() .. "\n" .. assert(OreInfo.Describe(mythic.prefab))
 hoverer:OnUpdate(0)
-assert(native.alpha == 0 and native.children[2].shown and native:GetString() == line)
-assert(native.children[6]:GetString() == "Inspect" and native.children[6].y < native.children[2].y)
-
-line = rare:GetDisplayName()
+local grade = native.children[5]
+assert(grade.value == "「神品」" and grade.tier == 3)
+assert(native.children[4].value == "品质：")
+assert(native.children[6].tier == nil and native.children[6].value:find("适配：", 1, true))
+line = rare:GetDisplayName() .. "\n" .. assert(OreInfo.Describe(rare.prefab))
 owner._rf_ui_hover_tile.item = rare
-hoverer:OnUpdate(0.5)
-assert(native.alpha == 0 and native.children[2]:GetString() == "铁脉晶")
-local yellow = native.children[2]:GetColour()
-assert(yellow[1] == 1 and yellow[2] == 0.90 and yellow[3] == 0.55)
-hoverer:OnUpdate(0.5)
-assert(native.children[2]:GetColour()[2] == yellow[2] and not native.children[6].shown)
+hoverer:OnUpdate(0)
+assert(native.children[2].tier == 2 and native.children[5].value == "「珍品」")
+assert(native.children[5].labels[1]:GetColour()[2] == 0.90)
 
 local common = ore(1, "灰铁矿")
 line = common:GetDisplayName()
 owner._rf_ui_hover_tile.item = common
 hoverer:OnUpdate(0)
 assert(native.alpha == 1 and not native.children[2].shown)
-
-tooltip = nil
-ground = mythic
+tooltip, ground = nil, mythic
 line = "Pick up " .. mythic:GetDisplayName()
 hoverer:OnUpdate(0)
-assert(native.alpha == 0 and native.children[1]:GetString() == "Pick up ")
+assert(native.alpha == 0 and native.children[1].value == "Pick up ")
 hud_under_mouse = {}
 hoverer:OnUpdate(0)
 assert(native.alpha == 1 and not native.children[2].shown)
