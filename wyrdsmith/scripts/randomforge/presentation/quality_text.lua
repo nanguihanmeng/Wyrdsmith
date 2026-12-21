@@ -12,6 +12,11 @@ local function characters(value)
     return value:gmatch("[%z\1-\127\194-\244][\128-\191]*")
 end
 
+-- SetContent(value, tier, font, size, colour, animate_self) sets one line.
+-- Tier 1 uses colour (white by default), 2 is pale yellow, 3 is animated.
+-- Pass animate_self=true for a standalone widget. A host that owns the
+-- update loop can call UpdateColour(dt, colour) instead.
+-- Example: widget:SetContent("「神品」", 3, CHATFONT, 20, nil, true)
 function QualityText:SetContent(value, tier, font, size, colour, animate_self)
     value = value or ""
     local rebuild = self.value ~= value or self.tier ~= tier or self.font ~= font or self.size ~= size

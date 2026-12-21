@@ -257,8 +257,8 @@ function ScreenClass:Refresh()
     self.numeric_preview = self.feedback == nil
         and profile ~= nil
         and (profile.damage_bonus ~= nil or profile.planar ~= nil)
-    local tier = ore ~= nil and Catalog.OreTier(ore.prefab)
-    if tier ~= nil and tier ~= false then
+    local tier = ore ~= nil and ore:IsValid() and Catalog.OreTier(ore.prefab) or nil
+    if tier ~= nil then
         self.mineral_grade:SetContent("「" .. Catalog.OreGrade(tier) .. "」", tier, CHATFONT, 20, nil, true)
         self.mineral_grade:Show()
     else
