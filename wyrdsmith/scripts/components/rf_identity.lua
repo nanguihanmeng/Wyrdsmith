@@ -65,7 +65,7 @@ function Identity:RemoveEffect()
     Durability.Remove(self)
     ArmorEffect.Remove(self)
     if self.inst.prefab == WreathRules.prefab then
-        Wreath.Remove(self.inst)
+        Wreath.Remove(self)
     end
     local effect = self._effect
     self._weapon_pending = nil
@@ -85,6 +85,9 @@ end
 function Identity:Apply()
     if self.record == nil or self.quarantine ~= nil then
         return false
+    end
+    if self.inst.prefab == WreathRules.prefab then
+        Wreath.InstallItem(self.inst)
     end
     if not PlanarEffect.CanApply(self) then
         return false

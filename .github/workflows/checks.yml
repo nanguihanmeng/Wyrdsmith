@@ -25,6 +25,8 @@ jobs:
           lua5.1 tests/ledger_hover.lua
           lua5.1 tests/meteor_survey_map.lua
           lua5.1 tests/wreath_combat_wear.lua
+          lua5.1 tests/wreath_shield.lua
+          lua5.1 tests/wreath_lunar_mark.lua
       - name: Check formatting with StyLua 2.6.0
         run: |
           cargo install stylua --locked --version 2.6.0

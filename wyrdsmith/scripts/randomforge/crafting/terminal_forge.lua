@@ -1,6 +1,7 @@
 local M = {}
 local Rules = require("randomforge/equipment/quality_rules")
 local Language = require("randomforge/language")
+local WreathRules = require("randomforge/equipment/wreath_rules")
 local prefix = "rf_ultimate_"
 M.station_tag = "rf_sanctum_station"
 local cost_order = {
@@ -60,14 +61,14 @@ end
 function M.Register(add_recipe, ingredient, tech, strings)
     local prefabs = {}
     for prefab in pairs(Rules.supported) do
-        local original = AllRecipes[prefab]
+        local original = AllRecipes[prefab == WreathRules.prefab and WreathRules.recipe or prefab]
         if prefab ~= "lighter" and Rules.IsCraft({ prefab = prefab }, original) then
             prefabs[#prefabs + 1] = prefab
         end
     end
     table.sort(prefabs)
     for _, prefab in ipairs(prefabs) do
-        local original = AllRecipes[prefab]
+        local original = AllRecipes[prefab == WreathRules.prefab and WreathRules.recipe or prefab]
         local alias = prefix .. prefab
         local ingredients = {}
         for _, row in ipairs(cost_order) do

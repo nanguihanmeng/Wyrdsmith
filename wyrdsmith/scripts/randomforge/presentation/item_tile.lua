@@ -24,9 +24,13 @@ return function(tile)
         local refresh = tile.Refresh
         tile.Refresh = function(self, ...)
             refresh(self, ...)
-            self:SetPerishPercent(self.item.components.perishable:GetPercent())
+            if self.item._rf_wreath_installed ~= nil then
+                self:SetPerishPercent(self.item.components.perishable:GetPercent())
+            end
         end
-        tile:SetPerishPercent(tile.item.components.perishable:GetPercent())
+        if tile.item._rf_wreath_installed ~= nil then
+            tile:SetPerishPercent(tile.item.components.perishable:GetPercent())
+        end
     end
     local bars = {}
     local slots = {}

@@ -10,6 +10,7 @@ local CoverageSpecialRules = require("randomforge/equipment/coverage_special_rul
 local ExtendedSpecialRules = require("randomforge/equipment/coverage_extended_rules")
 local MeteorRefineRules = require("randomforge/refinement/slot_rules")
 local LighterRules = require("randomforge/equipment/lighter_rules")
+local WreathRules = require("randomforge/equipment/wreath_rules")
 M.versions = {
     quality_probability = "quality-probability-1.0",
     quality_multiplier = "simple-weapon-quality-multiplier-1.0",
@@ -383,7 +384,9 @@ function M.IsCraft(item, recipe)
     -- for the first product and spawns the rest directly. Those extra entities
     -- are assigned by randomforge/crafting/crafting at the audited SpawnPrefab boundary.
     local prefab = item ~= nil and item.prefab or nil
-    local recipe_name = prefab == "lighter" and LighterRules.recipe or prefab
+    local recipe_name = prefab == "lighter" and LighterRules.recipe
+        or prefab == WreathRules.prefab and WreathRules.recipe
+        or prefab
     return prefab ~= nil
         and not M.upgrade_only[item.prefab]
         and M.Adapter(item.prefab) ~= nil

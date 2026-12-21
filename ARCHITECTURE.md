@@ -11,6 +11,7 @@
 | 首领猎迹和装备悬停 | `scripts/randomforge/history/boss_history.lua` 负责战斗结算，`history_data.lua` 管履历格式，界面从 `scripts/randomforge/presentation/native_hover.lua` 调用 `tooltip.lua`。 |
 | 旺达警钟草稿 | `components/rf_borrowed_time.lua` 处理受击与暂缓老化，`scripts/randomforge/equipment/borrowed_time_rules.lua` 管数值及同步单位，`presentation/borrowed_time_hud.lua` 显示头顶小钟。图集由 `modmain.lua` 注册。 |
 | 薇洛的打火机 | `scripts/randomforge/crafting/lighter_recipe.lua` 登记暗影操控器配方。战斗、燃料、灼烧、伯尼和装备状态分别见 `scripts/randomforge/equipment/` 下的 `willow_lighter.lua`、`lighter_fuel.lua`、`lighter_burn.lua`、`lighter_bernie.lua`、`lighter_state.lua`，数值见同目录的 `lighter_rules.lua`。魔术帽暗影特效见 `scripts/randomforge/presentation/lighter_aura.lua`，攻击效果见 `scripts/randomforge/presentation/lighter_effects.lua` 与 `scripts/prefabs/rf_lighter_fx.lua`，原物复铸见 `scripts/randomforge/refinement/reforge_equipment.lua`。 |
+| 温蒂的花冠 | `crafting/wreath_recipe.lua` 注册魔法二本配方，原版配方继续生成普通服装。只有带锻造身份的花冠由 `equipment/wraith_wreath.lua` 接入护甲、阿比盖尔加成与天气效果。数值见 `wreath_rules.lua`，护罩见 `wreath_shield.lua`，暗影外观见 `presentation/wreath_aura.lua`。暗影亲和使用普攻和减伤，月亮亲和使用位面伤害、防御与共享印记。印记逻辑见 `equipment/wreath_lunar_mark.lua`，由 `prefabs/rf_wreath_lunar_mark.lua` 承载原版减益组件。 |
 | 月晷草稿 | `scripts/randomforge/meteors/survey_actions.lua` 管动作和 RPC，`survey.lua` 负责观测及扣料，`components/rf_meteor_survey_receipt.lua` 保存上次结果，`screens/rf_meteor_survey.lua` 和 `presentation/meteor_survey_map.lua` 显示坐标与图标。 |
 
 表中 `scripts` 路径相对于 `wyrdsmith/`。外观图集位于 `wyrdsmith/images/`，动画位于 `wyrdsmith/anim/`。
