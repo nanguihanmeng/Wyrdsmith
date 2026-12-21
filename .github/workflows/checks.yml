@@ -20,6 +20,7 @@ jobs:
           find wyrdsmith tests -name '*.lua' -print0 | xargs -0 -r -n 1 luac5.1 -p
           lua5.1 tests/rules.lua
           lua5.1 tests/ledger.lua
+          lua5.1 tests/starter_ledger.lua
           lua5.1 tests/ledger_screen.lua
           lua5.1 tests/ledger_transport.lua
           lua5.1 tests/ledger_hover.lua
