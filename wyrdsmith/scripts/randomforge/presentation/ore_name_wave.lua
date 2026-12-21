@@ -147,14 +147,14 @@ end
 
 local function update_wave(hoverer, state, dt)
     local text = hoverer.text
-    local line = hoverer.str
+    local line = text:GetString()
     if
         not hoverer.shown
         or hoverer.isFE
         or hoverer.forcehide
         or not text.shown
+        or type(hoverer.str) ~= "string"
         or type(line) ~= "string"
-        or text:GetString() ~= line
     then
         hide(text, state)
         return
@@ -165,10 +165,9 @@ local function update_wave(hoverer, state, dt)
         hide(text, state)
         return
     end
-    local prefix = Catalog.OreNamePrefix(tier)
     local name = item:GetDisplayName()
     local first, last = line:match("^[^\n]*"):find(name, 1, true)
-    if first ~= nil and name:sub(1, #prefix) == prefix and #name > #prefix then
+    if first ~= nil then
         animate_line(text, state, line, first, last, dt or 0, tier)
     else
         hide(text, state)

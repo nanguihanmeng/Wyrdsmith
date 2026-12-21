@@ -8,9 +8,28 @@ for family in pairs(Catalog.Families) do
     end
 end
 assert(Catalog.OreTier(Catalog.Rock) == nil and Catalog.OreTier("rf_meteor_other_3") == nil)
-assert(Catalog.OreNamePrefix(1) == "凡品 · " and Catalog.OreNamePrefix(2) == "珍品 · ")
+assert(Catalog.OreGrade(1) == "凡品" and Catalog.OreGrade(2) == "珍品")
 Language.Configure("en")
-assert(Catalog.OreNamePrefix(3) == "Mythic · ")
+assert(Catalog.OreGrade(3) == "Mythic")
+Language.Configure("zh")
+
+TUNING = { SWORD_LUNARPLANT_PLANAR_DAMAGE = 20, ARMOR_LUNARPLANT_PLANAR_DEF = 10 }
+local OreInfo = require("randomforge/presentation/ore_info")
+for family in pairs(Catalog.Families) do
+    for tier = 1, 3 do
+        local info = assert(OreInfo.Describe(Catalog.OrePrefab(family, tier)))
+        assert(info:find("品质：「" .. Catalog.OreGrade(tier) .. "」", 1, true))
+        assert(info:find("适配：", 1, true) and info:find("精炼效果：", 1, true))
+    end
+end
+assert(OreInfo.Describe("unknown") == nil)
+assert(OreInfo.Describe("rf_meteor_mosaic_2"):find("适配：武器", 1, true))
+assert(OreInfo.Describe("rf_meteor_marsh_3"):find("适配：有防水属性的盔甲", 1, true))
+assert(OreInfo.Describe("rf_meteor_grass_1"):find("适配：武器、盔甲", 1, true))
+assert(OreInfo.Describe("rf_meteor_mosaic_2"):find("普通伤害 +10%", 1, true))
+Language.Configure("en")
+local english = OreInfo.Describe("rf_meteor_mosaic_2")
+assert(english:find("Quality: 「Rare」", 1, true) and english:find("Normal damage +10%", 1, true))
 Language.Configure("zh")
 
 local function text_widget(font, size)
@@ -70,7 +89,7 @@ local function ore(tier, name)
             return true
         end,
         GetDisplayName = function()
-            return Catalog.OreNamePrefix(tier) .. name
+            return name
         end,
     }
 end
@@ -109,24 +128,23 @@ end
 OreNameWave.Install(hoverer)
 tooltip = line
 assert(hoverer:OnUpdate(0) == "native result")
-assert(native.alpha == 0 and native:GetString() == line and #native.children == 10)
-assert(native.children[2]:GetString() == "神" and native.children[3]:GetString() == "品")
-assert(native.children[5]:GetString() == "·" and native.children[5]:GetColour()[1] == 1)
-assert(native.children[7]:GetString() == "裂")
+assert(native.alpha == 0 and native:GetString() == line and #native.children == 5)
+assert(native.children[2]:GetString() == "裂" and native.children[3]:GetString() == "山")
+assert(native.children[4]:GetString() == "髓")
 assert(native.children[2]:GetColour()[1] ~= native.children[3]:GetColour()[1])
 local red = native.children[2]:GetColour()[1]
 hoverer:OnUpdate(0.5)
-assert(#native.children == 10 and native.children[2]:GetColour()[1] ~= red)
+assert(#native.children == 5 and native.children[2]:GetColour()[1] ~= red)
 
 line = line .. "\nInspect"
 hoverer:OnUpdate(0)
 assert(native.alpha == 0 and native.children[2].shown and native:GetString() == line)
-assert(native.children[11]:GetString() == "Inspect" and native.children[11].y < native.children[2].y)
+assert(native.children[6]:GetString() == "Inspect" and native.children[6].y < native.children[2].y)
 
 line = rare:GetDisplayName()
 owner._rf_ui_hover_tile.item = rare
 hoverer:OnUpdate(0.5)
-assert(native.alpha == 0 and native.children[2]:GetString() == "珍品 · 铁脉晶")
+assert(native.alpha == 0 and native.children[2]:GetString() == "铁脉晶")
 local yellow = native.children[2]:GetColour()
 assert(yellow[1] == 1 and yellow[2] == 0.90 and yellow[3] == 0.55)
 hoverer:OnUpdate(0.5)

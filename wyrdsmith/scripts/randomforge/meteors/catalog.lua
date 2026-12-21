@@ -116,9 +116,9 @@ function Catalog.OreTier(prefab)
     return family ~= nil and Catalog.Families[family] ~= nil and tonumber(tier) or nil
 end
 
-function Catalog.OreNamePrefix(tier)
+function Catalog.OreGrade(tier)
     local grade = ore_grades[tier]
-    return Language.Text(grade[1], grade[2]) .. " · "
+    return grade ~= nil and Language.Text(grade[1], grade[2]) or nil
 end
 
 return Catalog

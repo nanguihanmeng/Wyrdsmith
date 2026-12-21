@@ -253,7 +253,7 @@ local prefabs = {
 for family, data in pairs(Catalog.Families) do
     for tier, name in ipairs(data[2]) do
         local prefab = Catalog.OrePrefab(family, tier)
-        STRINGS.NAMES[string.upper(prefab)] = Catalog.OreNamePrefix(tier) .. name
+        STRINGS.NAMES[string.upper(prefab)] = name
         prefabs[#prefabs + 1] = Prefab(prefab, Ore(prefab, data[3][tier]), ore_assets)
     end
 end
