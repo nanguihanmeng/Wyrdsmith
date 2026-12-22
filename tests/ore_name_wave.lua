@@ -197,4 +197,48 @@ assert(native.alpha == 0 and native.children[1].value == "Pick up ")
 hud_under_mouse = {}
 hoverer:OnUpdate(0)
 assert(native.alpha == 1 and not native.children[2].shown)
+
+local function assert_labels_hidden(reason)
+    for _, label in ipairs(native.children) do
+        assert(not label.shown, reason)
+    end
+    assert(native.alpha == 1, reason .. " restores native text")
+end
+
+hud_under_mouse = nil
+line = mythic:GetDisplayName() .. "\n" .. assert(OreInfo.Describe(mythic.prefab))
+hoverer:OnUpdate(0)
+local allocated_labels = #native.children
+assert(native.alpha == 0 and allocated_labels > 0)
+hoverer:OnUpdate(0.25)
+assert(#native.children == allocated_labels, "stable frames reuse the existing overlay widgets")
+
+hoverer.forcehide = true
+hoverer:OnUpdate(0)
+assert_labels_hidden("forcehide clears the overlay")
+hoverer.forcehide = false
+hoverer:OnUpdate(0)
+assert(native.alpha == 0)
+
+ground = {
+    IsValid = function()
+        return false
+    end,
+}
+hoverer:OnUpdate(0)
+assert_labels_hidden("an invalid target clears the overlay")
+
+ground = mythic
+hoverer:OnUpdate(0)
+hoverer.isFE = true
+hoverer:OnUpdate(0)
+assert_labels_hidden("front-end state clears the overlay")
+hoverer.isFE = false
+hoverer:OnUpdate(0)
+native.shown = false
+hoverer:OnUpdate(0)
+assert_labels_hidden("a hidden native tooltip clears the overlay")
+native.shown = true
+hoverer:OnUpdate(0)
+assert(native.alpha == 0 and #native.children == allocated_labels, "reactivation reuses the same widget set")
 print("Meteor ore quality labels and hover animation passed.")
