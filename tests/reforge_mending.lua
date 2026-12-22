@@ -20,7 +20,7 @@ local function entity(tags, combat)
     function inst:ListenForEvent(event, callback, source)
         source = source or self
         source.listeners[event] = source.listeners[event] or {}
-        source.listeners[event][callback] = true
+        source.listeners[event][callback] = self
     end
     function inst:RemoveEventCallback(event, callback, source)
         source = source or self
@@ -171,6 +171,11 @@ Mending.Apply(moved, true)
 local old_task = moved._reforge_mending.task
 local old_listener = moved._reforge_mending.on_owner_state
 assert(old_task ~= nil and event_count(owner_a, "ms_respawnedfromghost") == 1)
+assert(
+    owner_a.listeners.ms_respawnedfromghost[old_listener] == moved_item,
+    "the item owns its resuscitation subscription"
+)
+assert(owner_a.listeners.ms_becameghost[old_listener] == moved_item, "the item owns its ghost subscription")
 moved_item.components.inventoryitem.GetGrandOwner = function()
     return owner_b
 end

@@ -79,8 +79,9 @@ function target:AddDebuff(_, _, data)
     end
     mark.components.debuff = debuff
     function mark:DoTaskInTime(delay, fn)
-        assert(delay == Rules.lunar_mark_duration)
+        assert(delay == 0 or delay == Rules.lunar_mark_duration)
         local task = {
+            delay = delay,
             fn = fn,
             Cancel = function(t)
                 t.cancelled = true
@@ -124,4 +125,15 @@ mark = target.mark
 assert(combat.modifiers[mark] == 1.15)
 mark._rf_lunar_task.fn()
 assert(target.mark == nil and combat.GetAttacked_Internal == original and next(combat.modifiers) == nil)
+
+target:AddDebuff(nil, nil, nil)
+local restored = assert(target.mark)
+assert(restored.tasks[1].delay == 0 and combat.GetAttacked_Internal == original and next(combat.modifiers) == nil)
+restored.tasks[1].fn()
+assert(target.mark == nil)
+
+target:AddDebuff(nil, nil, nil)
+restored = assert(target.mark)
+hit(7)
+assert(target.mark ~= restored and combat.modifiers[target.mark] == 1.075)
 print("Wreath lunar mark passed.")

@@ -33,9 +33,10 @@ function M.Apply(data, bonuses)
     end
     local old = target:GetDebuff(NAME)
     if old ~= nil then
-        if old._rf_lunar_vulnerability > bonuses.lunar_vulnerability then
+        local vulnerability = old._rf_lunar_vulnerability
+        if vulnerability ~= nil and vulnerability > bonuses.lunar_vulnerability then
             return
-        elseif old._rf_lunar_vulnerability < bonuses.lunar_vulnerability then
+        elseif vulnerability ~= bonuses.lunar_vulnerability then
             target:RemoveDebuff(NAME)
         end
     end
@@ -70,6 +71,13 @@ end
 function M.Install(inst)
     local debuff = inst.components.debuff
     debuff:SetAttachedFn(function(_, target, _, _, bonuses)
+        if bonuses == nil then
+            -- Let native registration finish before discarding an old save entry.
+            inst:DoTaskInTime(0, function()
+                debuff:Stop()
+            end)
+            return
+        end
         local combat = target.components.combat
         local state = { combat = combat, original = combat.GetAttacked_Internal }
         inst._rf_lunar_state = state
