@@ -6,6 +6,14 @@ local special_kinds = {
     pocketwatch_weapon = "fueled",
     lighter = "fueled",
 }
+-- InventoryItem updates owner first, then propagates these events to nested items.
+local item_owner_events = {
+    "onputininventory",
+    "ondropped",
+    "onownerputininventory",
+    "onownerdropped",
+}
+local owner_state_events = { "ms_becameghost", "ms_respawnedfromghost" }
 
 function M.SpecialKind(prefab)
     return special_kinds[prefab]
@@ -28,31 +36,65 @@ local function stop(state)
     end
 end
 
-local function can_mend(identity, state, percent)
-    return identity.inst:IsValid()
-        and identity.inst.components[state.kind] == state.component
-        and not identity._durability_loading
-        and percent > 0
-        and percent < 1
+local function stop_owner(state)
+    if state.owner ~= nil and state.on_owner_state ~= nil and state.owner:IsValid() then
+        for _, event in ipairs(owner_state_events) do
+            state.owner:RemoveEventCallback(event, state.on_owner_state)
+        end
+    end
+    state.owner = nil
+end
+
+local function component_is_mounted(identity, state)
+    local item = identity.inst
+    return item:IsValid() and item.components[state.kind] == state.component
+end
+
+local function current_owner(identity)
+    local inventoryitem = identity.inst.components.inventoryitem
+    return inventoryitem ~= nil and inventoryitem:GetGrandOwner() or nil
+end
+
+local function sync_owner(identity, state)
+    local owner = current_owner(identity)
+    if owner ~= nil and not owner:IsValid() then
+        owner = nil
+    end
+    if owner == state.owner then
+        return owner
+    end
+
+    stop_owner(state)
+    state.owner = owner
+    if owner ~= nil and owner:HasTag("player") then
+        for _, event in ipairs(owner_state_events) do
+            owner:ListenForEvent(event, state.on_owner_state)
+        end
+    end
+    return owner
+end
+
+local function player_combat(owner)
+    if owner ~= nil and owner:IsValid() and owner:HasTag("player") and not owner:HasTag("playerghost") then
+        return owner.components.combat
+    end
 end
 
 local function schedule(identity, state, delay)
-    state.task = identity.inst:DoTaskInTime(delay, function(item)
+    state.task = identity.inst:DoTaskInTime(delay, function()
         state.task = nil
+        if not component_is_mounted(identity, state) or identity._durability_loading then
+            state.on_wear()
+            return
+        end
+
         local percent = state.component:GetPercent()
-        if not can_mend(identity, state, percent) then
+        local combat = player_combat(sync_owner(identity, state))
+        if percent <= 0 or percent >= 1 or combat == nil then
+            state.on_wear()
             return
         end
-        local owner = item.components.inventoryitem and item.components.inventoryitem:GetGrandOwner()
-        local combat = owner
-            and owner:IsValid()
-            and owner:HasTag("player")
-            and not owner:HasTag("playerghost")
-            and owner.components.combat
-        if not combat then
-            schedule(identity, state, M.interval)
-            return
-        end
+
         local last =
             math.max(combat.laststartattacktime or 0, combat.lastdoattacktime or 0, combat.lastwasattackedtime or 0)
         local wait = last + M.combat_delay - GetTime()
@@ -60,6 +102,7 @@ local function schedule(identity, state, delay)
             schedule(identity, state, wait)
             return
         end
+
         M.SetPercent(state.component, state.kind, math.min(1, percent + M.percent))
         if identity._reforge_mending == state then
             state.on_wear()
@@ -70,7 +113,14 @@ end
 function M.Remove(identity)
     local state = identity._reforge_mending
     if state ~= nil then
-        identity.inst:RemoveEventCallback(state.event, state.on_wear)
+        local item = identity.inst
+        if item:IsValid() then
+            item:RemoveEventCallback(state.event, state.on_wear)
+            for _, event in ipairs(item_owner_events) do
+                item:RemoveEventCallback(event, state.on_owner_change)
+            end
+        end
+        stop_owner(state)
         stop(state)
         identity._reforge_mending = nil
     end
@@ -92,7 +142,15 @@ function M.Apply(identity, capped, wear)
         local event = (kind == "perishable" or (wear and wear.perish ~= nil)) and "perishchange" or "percentusedchange"
         state = { component = component, kind = kind, event = event }
         state.on_wear = function()
-            if can_mend(identity, state, component:GetPercent()) then
+            if not component_is_mounted(identity, state) or identity._durability_loading then
+                stop_owner(state)
+                stop(state)
+                return
+            end
+
+            local percent = state.component:GetPercent()
+            local combat = player_combat(sync_owner(identity, state))
+            if percent > 0 and percent < 1 and combat ~= nil then
                 if state.task == nil then
                     schedule(identity, state, M.interval)
                 end
@@ -100,8 +158,13 @@ function M.Apply(identity, capped, wear)
                 stop(state)
             end
         end
+        state.on_owner_change = state.on_wear
+        state.on_owner_state = state.on_wear
         identity._reforge_mending = state
         item:ListenForEvent(event, state.on_wear)
+        for _, owner_event in ipairs(item_owner_events) do
+            item:ListenForEvent(owner_event, state.on_owner_change)
+        end
     end
     state.on_wear()
 end
