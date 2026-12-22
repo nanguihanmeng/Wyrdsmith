@@ -72,7 +72,13 @@ local function setup(quality)
     end
     item.components.perishable = {
         perishtime = 4800,
-        SetPercent = noop,
+        percent = 1,
+        GetPercent = function(self)
+            return self.percent
+        end,
+        SetPercent = function(self, percent)
+            self.percent = percent
+        end,
         SetNewMaxPerishTime = function(self, t)
             self.perishtime = t
         end,

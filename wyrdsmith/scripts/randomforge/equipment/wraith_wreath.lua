@@ -6,6 +6,10 @@ local Durability = require("randomforge/equipment/durability")
 local M = {}
 local WREATH_SOURCE = "wyrdsmith_wreath"
 
+local function is_valid(inst)
+    return inst ~= nil and (inst.IsValid == nil or inst:IsValid())
+end
+
 local function worn_bonuses(player)
     if player == nil or player.prefab ~= "wendy" or not player:IsValid() or player:HasTag("playerghost") then
         return nil
@@ -57,7 +61,10 @@ local function refresh_abigail(ghost, restored_health)
         local current = restored_health or health.currenthealth
         health.maxhealth = maximum
         if not health:IsDead() then
-            health:SetPercent(current / maximum, true)
+            if restored_health ~= nil or current > maximum then
+                health:SetVal(math.min(current, maximum))
+            end
+            health:DoDelta(0, true, nil, true, nil, true)
         end
         local owner = ghost._playerlink
         local bar = owner and owner.components.pethealthbar
@@ -90,13 +97,21 @@ function M.InstallItem(inst)
         return inst.components.armor == inst._rf_wreath_installed.armor
     end
     local perish = inst.components.perishable
-    if perish == nil or inst.components.armor ~= nil or inst.components.equippable == nil then
+    local equippable = inst.components.equippable
+    if perish == nil or inst.components.armor ~= nil or equippable == nil then
         return false
     end
     local base_perish_time = perish.perishtime
     local armor = inst:AddComponent("armor")
     armor:InitCondition(Rules.wear_capacity, Rules.absorption)
-    local installed = { armor = armor, perish_time = base_perish_time }
+    armor.condition = armor.maxcondition * math.max(0, math.min(1, perish:GetPercent()))
+    local installed = {
+        armor = armor,
+        perish = perish,
+        perish_time = base_perish_time,
+        equippable = equippable,
+        inventoryitem = inst.components.inventoryitem,
+    }
     inst._rf_wreath_installed = installed
     Durability.SetSharedPerishArmor(inst, armor)
     perish:SetNewMaxPerishTime(TUNING.TOTAL_DAY_TIME * Rules.perish_days)
@@ -115,7 +130,8 @@ function M.InstallItem(inst)
         self.condition = math.clamp(amount, 0, self.maxcondition)
         perish:SetPercent(self.condition / self.maxcondition)
         if self.condition <= 0 and inst:IsValid() then
-            local owner = inst.components.inventoryitem.owner
+            local inventoryitem = inst.components.inventoryitem
+            local owner = inventoryitem ~= nil and inventoryitem.owner or nil
             if owner ~= nil then
                 owner:PushEvent("armorbroke", { armor = inst })
             end
@@ -166,8 +182,18 @@ function M.InstallItem(inst)
 end
 
 function M.Apply(inst, quality, damage_reduction)
-    local bonuses = Rules.bonuses[quality]
+    if not is_valid(inst) or inst.components == nil then
+        return false
+    end
     local installed = inst._rf_wreath_installed
+    if
+        installed == nil
+        or inst.components.armor ~= installed.armor
+        or inst.components.equippable ~= installed.equippable
+    then
+        return false
+    end
+    local bonuses = Rules.bonuses[quality]
     if installed.shield == nil then
         installed.shield = Shield.Install(inst)
         installed.aura = InstallAura(inst)
@@ -187,22 +213,32 @@ function M.Apply(inst, quality, damage_reduction)
         insulator:SetSummer()
         insulator:SetInsulation(Rules.summer_insulation)
     end
-    refresh_owner(inst.components.inventoryitem.owner)
+    local inventoryitem = inst.components.inventoryitem
+    if inventoryitem == installed.inventoryitem and inventoryitem ~= nil then
+        refresh_owner(inventoryitem.owner)
+    end
     return true
 end
 
 function M.Remove(inst)
+    if not is_valid(inst) then
+        return
+    end
     local installed = inst._rf_wreath_installed
     if installed == nil then
         return
     end
-    if installed.shield ~= nil then
+    if installed.shield ~= nil and installed.shield.remove ~= nil then
         installed.shield.remove()
+    end
+    if installed.aura ~= nil and installed.aura.remove ~= nil then
         installed.aura.remove()
     end
     inst._rf_wreath_bonuses = nil
     inst._rf_wreath_damage_reduction = nil
-    inst.components.equippable.dapperness = inst._rf_wreath_sanity
+    if inst.components.equippable == installed.equippable then
+        inst.components.equippable.dapperness = inst._rf_wreath_sanity
+    end
     if inst._rf_wreath_weather ~= nil then
         for name, component in pairs(inst._rf_wreath_weather) do
             if inst.components[name] == component then
@@ -211,13 +247,19 @@ function M.Remove(inst)
         end
         inst._rf_wreath_weather = nil
     end
-    refresh_owner(inst.components.inventoryitem.owner)
-    inst:RemoveEventCallback("perishchange", installed.on_perish)
-    Durability.SetSharedPerishArmor(inst, nil)
+    if inst.components.inventoryitem == installed.inventoryitem and installed.inventoryitem ~= nil then
+        refresh_owner(installed.inventoryitem.owner)
+    end
+    if inst.RemoveEventCallback ~= nil then
+        inst:RemoveEventCallback("perishchange", installed.on_perish)
+    end
+    Durability.ClearSharedPerishArmor(inst, installed.armor)
     if inst.components.armor == installed.armor then
         inst:RemoveComponent("armor")
     end
-    inst.components.perishable:SetNewMaxPerishTime(installed.perish_time)
+    if inst.components.perishable == installed.perish then
+        installed.perish:SetNewMaxPerishTime(installed.perish_time)
+    end
     if installed.hide_percentage then
         inst:RemoveTag("hide_percentage")
     end
@@ -282,18 +324,32 @@ function M.InstallAbigail(ghost)
         return set_max_health(self, maximum + bonus_health(ghost))
     end
     local set_val = health.SetVal
+    local function pack(...)
+        return { n = select("#", ...), ... }
+    end
     health.SetVal = function(self, value, ...)
+        local depth = ghost._rf_wreath_setval_depth or 0
         local extra = bonus_health(ghost)
-        if extra == 0 or ghost._rf_wreath_setting_health then
+        if extra == 0 or depth > 0 then
             return set_val(self, value, ...)
         end
-        -- Native Sisturn decay compares current health with base_max_health.
-        local base = ghost.base_max_health
-        ghost._rf_wreath_setting_health = true
-        ghost.base_max_health = base + extra
-        set_val(self, value, ...)
-        ghost.base_max_health = base
-        ghost._rf_wreath_setting_health = nil
+
+        ghost._rf_wreath_setval_depth = 1
+        local result = pack(pcall(set_val, self, value, ...))
+        ghost._rf_wreath_setval_depth = nil
+        if not result[1] then
+            error(result[2], 0)
+        end
+        if is_valid(ghost) and ghost.components.health == self and not self:IsDead() then
+            local native_maximum = ghost.base_max_health + ghost.bonus_max_health
+            if self.maxhealth == native_maximum then
+                local extra = bonus_health(ghost)
+                if extra > 0 then
+                    self.maxhealth = native_maximum + extra
+                end
+            end
+        end
+        return unpack(result, 2, result.n)
     end
 
     local save_health, load_health = health.OnSave, health.OnLoad

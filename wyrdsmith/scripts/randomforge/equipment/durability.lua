@@ -102,6 +102,14 @@ function M.SetSharedPerishArmor(inst, armor)
     inst._rf_shared_perish_armor = armor
 end
 
+function M.ClearSharedPerishArmor(inst, armor)
+    if inst._rf_shared_perish_armor ~= armor then
+        return false
+    end
+    inst._rf_shared_perish_armor = nil
+    return true
+end
+
 function M.SharedPerishable(inst)
     local armor = inst._rf_shared_perish_armor
     if armor ~= nil and armor == inst.components.armor then

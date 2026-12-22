@@ -243,6 +243,15 @@ assert(not item:HasTag("forcefield"))
 now = 9
 owner:PushEvent("attacked", { attacker = monster })
 assert(item:HasTag("forcefield"))
+inventory:ApplyDamage(100, monster)
+assert(armor.condition == 270 and owner.components.sanity.delta == -20.5)
+inventory:ApplyDamage(100, monster)
+assert(armor.condition == 265 and owner.components.sanity.delta == -25.5)
+now = 13
+item:advance()
+assert(not item:HasTag("forcefield") and armor:GetAbsorption() == 0.6)
+inventory:ApplyDamage(100, monster)
+assert(armor.condition == 245 and owner.components.sanity.delta == -25.5)
 local identity = { inst = item, record = Rules.NewRecord(2, 0, item.prefab) }
 assert(Durability.CanApply(identity))
 Durability.Remove(identity)
@@ -261,6 +270,101 @@ item.components.armor = nil
 assert(Wreath.InstallItem(item) and item.components.armor ~= armor)
 assert(Durability.CanApply(identity))
 assert(Durability.SharedPerishable(item) == perish)
+
+local add_component = item.AddComponent
+item = entity()
+item.prefab = WreathRules.prefab
+item.components.inventoryitem = { owner = owner }
+item.components.equippable = {
+    dapperness = 1,
+    IsEquipped = function()
+        return true
+    end,
+}
+perish = { perishtime = 4800, percent = 0.42 }
+function perish:GetPercent()
+    return self.percent
+end
+function perish:SetNewMaxPerishTime(value)
+    self.perishtime = value
+end
+function perish:SetPercent(value)
+    self.percent = value
+    item:PushEvent("perishchange", { percent = value })
+end
+function perish:Perish()
+    error("unexpected partial-condition break")
+end
+item.components.perishable = perish
+item.AddComponent = add_component
+assert(Wreath.InstallItem(item))
+local partial_armor = item.components.armor
+assert(partial_armor.maxcondition == 315)
+assert(math.abs(partial_armor.condition - 132.3) < 1e-8)
+local partial_identity = { inst = item, record = Rules.NewRecord(2, 0, item.prefab) }
+assert(Durability.Apply(partial_identity))
+assert(partial_armor.maxcondition == 315 and math.abs(partial_armor.condition - 132.3) < 1e-8)
+partial_armor:TakeDamage(10)
+assert(math.abs(partial_armor.condition - 122.3) < 1e-8)
+assert(math.abs(perish.percent - 122.3 / 315) < 1e-8)
+assert(Wreath.Remove(item) == partial_armor)
+assert(item.components.armor == nil and perish.perishtime == 4800)
+assert(Wreath.InstallItem(item))
+local reinstalled_armor = item.components.armor
+assert(math.abs(reinstalled_armor.condition - 122.3) < 1e-8)
+reinstalled_armor:TakeDamage(10)
+assert(math.abs(reinstalled_armor.condition - 112.3) < 1e-8)
+
+local external_armor = {}
+local external_equippable = { dapperness = 7 }
+local external_perish = {
+    perishtime = 777,
+    SetNewMaxPerishTime = function(self, value)
+        self.perishtime = value
+    end,
+}
+local external_inventoryitem = { owner = owner }
+item.components.armor = external_armor
+item.components.equippable = external_equippable
+item.components.perishable = external_perish
+item.components.inventoryitem = external_inventoryitem
+item._rf_shared_perish_armor = external_armor
+assert(Wreath.Remove(item) == reinstalled_armor)
+assert(item.components.armor == external_armor and item.components.equippable == external_equippable)
+assert(item.components.perishable == external_perish and external_perish.perishtime == 777)
+assert(item.components.inventoryitem == external_inventoryitem and external_equippable.dapperness == 7)
+assert(item._rf_shared_perish_armor == external_armor)
+assert(Wreath.Remove(item) == nil)
+
+local missing_item = entity()
+missing_item.prefab = WreathRules.prefab
+missing_item.components.equippable = { dapperness = 1 }
+local missing_perish = {
+    perishtime = 4800,
+    GetPercent = function()
+        return 1
+    end,
+    SetNewMaxPerishTime = function() end,
+}
+missing_item.components.perishable = missing_perish
+missing_item.AddComponent = add_component
+assert(Wreath.InstallItem(missing_item))
+local missing_armor = missing_item.components.armor
+missing_item.components.armor = nil
+missing_item.components.equippable = nil
+missing_item.components.perishable = nil
+missing_item.components.inventoryitem = nil
+assert(Wreath.Remove(missing_item) == missing_armor)
+assert(Wreath.Remove(missing_item) == nil)
+
+local invalid_item = entity()
+invalid_item.prefab = WreathRules.prefab
+invalid_item.components.equippable = { dapperness = 1 }
+invalid_item.components.perishable = missing_perish
+invalid_item.AddComponent = add_component
+assert(Wreath.InstallItem(invalid_item))
+invalid_item.valid = false
+assert(Wreath.Remove(invalid_item) == nil)
 
 local health_curve = { 0, 0, 0.05, 0.10, 0.20, 0.35, 0.60, 1.00 }
 local lunar_damage = { 0, 0, 1, 2, 4, 7, 10, 18 }
