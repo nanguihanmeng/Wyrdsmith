@@ -3,7 +3,7 @@ local Rules = require("randomforge/equipment/quality_rules")
 local State = require("randomforge/equipment/identity_state")
 local Glint = require("randomforge/presentation/tile_glint")
 local Refine = require("randomforge/refinement/slot_rules")
-local WreathRules = require("randomforge/equipment/wreath_rules")
+local Durability = require("randomforge/equipment/durability")
 
 local SLOT_ATLAS = "images/rf_slot_dots.xml"
 local EMPTY_SLOT = { 0.72, 0.72, 0.72, 1 }
@@ -20,17 +20,19 @@ return function(tile)
         return
     end
     tile._rf_installed = true
-    if tile.item.prefab == WreathRules.prefab and tile.ismastersim then
+    if tile.ismastersim and Durability.UsesSharedPerish(tile.item.prefab) then
+        local function refresh_perish(self)
+            local perish = Durability.SharedPerishable(self.item)
+            if perish ~= nil then
+                self:SetPerishPercent(perish:GetPercent())
+            end
+        end
         local refresh = tile.Refresh
         tile.Refresh = function(self, ...)
             refresh(self, ...)
-            if self.item._rf_wreath_installed ~= nil then
-                self:SetPerishPercent(self.item.components.perishable:GetPercent())
-            end
+            refresh_perish(self)
         end
-        if tile.item._rf_wreath_installed ~= nil then
-            tile:SetPerishPercent(tile.item.components.perishable:GetPercent())
-        end
+        refresh_perish(tile)
     end
     local bars = {}
     local slots = {}

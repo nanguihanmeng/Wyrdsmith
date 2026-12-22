@@ -23,6 +23,7 @@ pet.components.follower = {
     end,
 }
 local monster = actor("monster")
+local another_player = actor("player")
 local combat = { modifiers = {} }
 combat.externaldamagetakenmultipliers = {
     SetModifier = function(_, source, value)
@@ -33,6 +34,10 @@ combat.externaldamagetakenmultipliers = {
     end,
 }
 function combat:GetAttacked_Internal(_, damage, _, _, special)
+    -- Model the native regular-damage stage separately from planar damage.
+    for _, multiplier in pairs(self.modifiers) do
+        damage = damage * multiplier
+    end
     return damage, special
 end
 local original = combat.GetAttacked_Internal
@@ -74,7 +79,7 @@ function target:AddDebuff(_, _, data)
     end
     mark.components.debuff = debuff
     function mark:DoTaskInTime(delay, fn)
-        assert(delay == 2)
+        assert(delay == Rules.lunar_mark_duration)
         local task = {
             fn = fn,
             Cancel = function(t)
@@ -101,11 +106,13 @@ local mark = target.mark
 assert(combat.modifiers[mark] == 1.075)
 local special = { planar = 3, other = 2 }
 local damage, result = combat:GetAttacked_Internal(player, 10, nil, nil, special)
-assert(damage == 10 and result.planar == 6.5 and result.other == 2 and special.planar == 3)
+assert(damage == 10 * 1.075 and result.planar == 6.5 and result.other == 2 and special.planar == 3)
 _, result = combat:GetAttacked_Internal(pet, 10)
 assert(result.planar == 3.5)
-_, result = combat:GetAttacked_Internal(monster, 10, nil, nil, special)
-assert(result == special)
+_, result = combat:GetAttacked_Internal(another_player, 10)
+assert(result.planar == 3.5)
+damage, result = combat:GetAttacked_Internal(monster, 10, nil, nil, special)
+assert(damage == 10 * 1.075 and result == special)
 local timer = mark._rf_lunar_task
 hit(6)
 assert(target.mark == mark and mark._rf_lunar_task == timer)

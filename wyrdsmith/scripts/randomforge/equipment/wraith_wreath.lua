@@ -2,6 +2,7 @@ local Rules = require("randomforge/equipment/wreath_rules")
 local Shield = require("randomforge/equipment/wreath_shield")
 local LunarMark = require("randomforge/equipment/wreath_lunar_mark")
 local InstallAura = require("randomforge/presentation/wreath_aura")
+local Durability = require("randomforge/equipment/durability")
 local M = {}
 local WREATH_SOURCE = "wyrdsmith_wreath"
 
@@ -86,18 +87,23 @@ end
 
 function M.InstallItem(inst)
     if inst._rf_wreath_installed ~= nil then
-        return
+        return inst.components.armor == inst._rf_wreath_installed.armor
     end
     local perish = inst.components.perishable
+    if perish == nil or inst.components.armor ~= nil or inst.components.equippable == nil then
+        return false
+    end
     local base_perish_time = perish.perishtime
-    perish:SetNewMaxPerishTime(TUNING.TOTAL_DAY_TIME * Rules.perish_days)
     local armor = inst:AddComponent("armor")
-    inst._rf_wreath_installed = { armor = armor, perish_time = base_perish_time }
+    armor:InitCondition(Rules.wear_capacity, Rules.absorption)
+    local installed = { armor = armor, perish_time = base_perish_time }
+    inst._rf_wreath_installed = installed
+    Durability.SetSharedPerishArmor(inst, armor)
+    perish:SetNewMaxPerishTime(TUNING.TOTAL_DAY_TIME * Rules.perish_days)
     if not inst:HasTag("hide_percentage") then
         inst:AddTag("hide_percentage")
-        inst._rf_wreath_installed.hide_percentage = true
+        installed.hide_percentage = true
     end
-    armor:InitCondition(Rules.wear_capacity, Rules.absorption)
     inst._rf_wreath_sanity = inst.components.equippable.dapperness
 
     -- Perishable owns both the saved fraction and the inventory meter.
@@ -125,43 +131,38 @@ function M.InstallItem(inst)
     local take_damage = armor.TakeDamage
     local last_hit
     armor.TakeDamage = function(self, wear, ...)
-        local is_combat_wear = self._rf_wreath_combat_wear
+        local hit = installed.hit
+        local shield = installed.shield
+        local sanity_wear
         -- Native inventory applies wear once per armor. Its callbacks can apply other wear.
-        self._rf_wreath_combat_wear = nil
-        if is_combat_wear and wear > 0 and self.condition > 0 then
+        installed.hit = nil
+        if hit ~= nil and wear > 0 and self.condition > 0 then
             -- TakeDamage still applies its native loss multipliers.
             local multiplier = self.conditionlossmultipliers:Get()
             if multiplier > 0 then
                 local now = GetTime()
-                local original_wear = wear
-                local shield_active = self._rf_wreath_shield_active
-                if Shield.IsMonsterHit(self) then
-                    wear = wear * Rules.shield_wear
+                sanity_wear = wear * multiplier
+                local shield_wear = shield ~= nil and shield.wear_multiplier(hit.attacker)
+                if shield_wear then
+                    wear = wear * shield_wear
                 elseif last_hit ~= nil and now >= last_hit and now - last_hit <= Rules.followup_window then
                     wear = wear * Rules.followup_wear
                 end
                 wear = math.min(wear, self.maxcondition * Rules.max_wear_fraction / multiplier)
                 last_hit = now
-                if shield_active then
-                    -- Preserve the native sanity charge before our wear reductions.
-                    local previous = self._rf_wreath_sanity_wear
-                    self._rf_wreath_sanity_wear = original_wear * multiplier
-                    local result = { pcall(take_damage, self, wear, ...) }
-                    self._rf_wreath_sanity_wear = previous
-                    if not result[1] then
-                        error(result[2], 0)
-                    end
-                    return unpack(result, 2)
-                end
             end
+        end
+        if shield ~= nil then
+            return shield.take_damage(sanity_wear, take_damage, self, wear, ...)
         end
         return take_damage(self, wear, ...)
     end
     local function on_perish(_, data)
         armor.condition = armor.maxcondition * math.max(0, data.percent)
     end
-    inst._rf_wreath_installed.on_perish = on_perish
+    installed.on_perish = on_perish
     inst:ListenForEvent("perishchange", on_perish)
+    return true
 end
 
 function M.Apply(inst, quality, damage_reduction)
@@ -190,8 +191,7 @@ function M.Apply(inst, quality, damage_reduction)
     return true
 end
 
-function M.Remove(identity)
-    local inst = identity.inst
+function M.Remove(inst)
     local installed = inst._rf_wreath_installed
     if installed == nil then
         return
@@ -213,11 +213,9 @@ function M.Remove(identity)
     end
     refresh_owner(inst.components.inventoryitem.owner)
     inst:RemoveEventCallback("perishchange", installed.on_perish)
+    Durability.SetSharedPerishArmor(inst, nil)
     if inst.components.armor == installed.armor then
         inst:RemoveComponent("armor")
-    end
-    if identity._durability ~= nil and identity._durability.component == installed.armor then
-        identity._durability = nil
     end
     inst.components.perishable:SetNewMaxPerishTime(installed.perish_time)
     if installed.hide_percentage then
@@ -225,24 +223,24 @@ function M.Remove(identity)
     end
     inst._rf_wreath_installed = nil
     inst._rf_wreath_sanity = nil
+    return installed.armor
 end
 
 local function install_combat_wear(inventory)
     local apply_damage = inventory.ApplyDamage
     inventory.ApplyDamage = function(self, ...)
         local crown = self:GetEquippedItem(EQUIPSLOTS.HEAD)
-        local armor = crown ~= nil and crown._rf_wreath_bonuses ~= nil and crown.components.armor
-        if not armor then
+        local installed = crown ~= nil and crown._rf_wreath_bonuses ~= nil and crown._rf_wreath_installed
+        if not installed or crown.components.armor ~= installed.armor then
             return apply_damage(self, ...)
         end
 
         -- Combat's inventory call supplies the context that Armor:TakeDamage lacks.
-        local previous, previous_attacker = armor._rf_wreath_combat_wear, armor._rf_wreath_attacker
+        local previous = installed.hit
         local _, attacker = ...
-        armor._rf_wreath_combat_wear = true
-        armor._rf_wreath_attacker = attacker
+        installed.hit = { attacker = attacker }
         local ok, remaining, special = pcall(apply_damage, self, ...)
-        armor._rf_wreath_combat_wear, armor._rf_wreath_attacker = previous, previous_attacker
+        installed.hit = previous
         if not ok then
             error(remaining, 0)
         end

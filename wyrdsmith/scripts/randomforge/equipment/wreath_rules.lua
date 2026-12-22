@@ -4,6 +4,7 @@ local M = {
     recipe = "rf_armored_ghostflowerhat",
     perish_days = 30,
     shield_wear = 0.05,
+    lunar_mark_duration = 2,
     absorption = 0.60,
     wear_capacity = 315,
     waterproofness = 0.30,

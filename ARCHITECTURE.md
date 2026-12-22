@@ -47,6 +47,37 @@
 
 仓库根目录运行 `lua5.1 tests/rules.lua` 和 `stylua --check --config-path stylua.toml wyrdsmith tests`。这两项无需安装游戏。涉及原生动作、存档恢复或分片通信时，继续按贡献指南在隔离世界确认对应场景。
 
+### 温蒂护甲花冠回归
+
+四条入口均使用 `ghostflowerhat`。锻造身份决定是否加载护甲与专属效果。
+
+| 入口 | 预期 |
+| --- | --- |
+| 原版幽魂花冠配方 | 产出普通服装，保留原版保鲜和穿戴行为。 |
+| 魔法二本 `rf_armored_ghostflowerhat` | 温蒂需激活幽魂花冠技能。消耗 4 铥矿、4 噩梦燃料、10 哀悼荣耀，随机生成品质和强度。 |
+| 圣殿锻台 `rf_ultimate_ghostflowerhat` | 继承幽魂花冠技能要求，按圣殿锻台事务扣料，产出逆天·强度 10 的花冠。 |
+| 既有花冠读档 | 合法锻造记录接入新版规则，沿用品质、强度、履历和剩余保鲜比例。无身份的花冠继续保持原版行为。 |
+
+常规与终局制作共用配方名解析，终局制作沿用圣殿锻台的资格和扣料流程。[配方名解析](wyrdsmith/scripts/randomforge/equipment/quality_rules.lua) · [圣殿锻台](wyrdsmith/scripts/randomforge/crafting/terminal_forge.lua)
+
+装备身份先安装花冠适配，再应用通用护甲与耐久规则。花冠的 `Perishable` 提供共享百分比，护甲提供上限和挡伤。清理先恢复通用基线，再拆下适配创建的护甲并释放该组件的耐久缓存。[装备身份](wyrdsmith/scripts/components/rf_identity.lua) · [耐久组件适配](wyrdsmith/scripts/randomforge/equipment/durability.lua)
+
+花冠只在 `Inventory:ApplyDamage` 到 `Armor:TakeDamage` 的对应调用上使用战斗减耗。同步回调内的额外非战斗磨损独立结算。护罩管理触发、理智计费和卸下清理。原版道具和其他模组预先安装的护甲组件由其自身负责。[花冠挡伤](wyrdsmith/scripts/randomforge/equipment/wraith_wreath.lua) · [护罩](wyrdsmith/scripts/randomforge/equipment/wreath_shield.lua)
+
+月亮印记持续 2 秒。同档印记刷新，较强印记替换，较弱印记不延长原印记。易伤乘在所有来源的普通伤害上。额外位伤走原版独立的位面通道，对存活玩家和满足玩家归属判定的随从生效。
+
+在仓库根目录运行以下三个 Lua 5.1 测试。CI 也执行它们。
+
+```sh
+lua5.1 tests/wreath_combat_wear.lua
+lua5.1 tests/wreath_shield.lua
+lua5.1 tests/wreath_lunar_mark.lua
+```
+
+用 DST Build 768736 和一个隔离世界复验旧档。先用已发布的 1.3.2 从温蒂原版配方制出一件带身份和履历的旧花冠，留下一部分磨损，并准备一件无身份花冠作为对照。记下两件的保鲜比例以及锻造件的品质、强度、履历和耐久上限。将两件放入同一个箱子，保存退出。用同一个本地模组目录名替换为候选后读回该世界。锻造件应保留记录和比例，按新版基础耐久 315 与现有品质、强度、复铸规则计算上限。普通花冠应保留原版保鲜并且没有护甲组件。再次保存并重开，核对上述结果。
+
+单独复验终局资格与扣料。用温蒂在圣殿锻台分别检查未激活技能和已激活但缺料的状态。满足技能和材料要求后制作一次，核对产物为逆天·强度 10，且只扣除一份完整的终局材料。
+
 ### 薇洛战斗打火机回归
 
 在本地测试世界用薇洛开始，启用同一份候选模组。涉及命中和矿石时使用有足够血量的敌怪。以下步骤适用于 DST Build 765779。

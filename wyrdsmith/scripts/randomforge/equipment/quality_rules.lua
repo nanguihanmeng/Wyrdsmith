@@ -11,6 +11,10 @@ local ExtendedSpecialRules = require("randomforge/equipment/coverage_extended_ru
 local MeteorRefineRules = require("randomforge/refinement/slot_rules")
 local LighterRules = require("randomforge/equipment/lighter_rules")
 local WreathRules = require("randomforge/equipment/wreath_rules")
+local crafting_recipe_names = {
+    lighter = LighterRules.recipe,
+    [WreathRules.prefab] = WreathRules.recipe,
+}
 M.versions = {
     quality_probability = "quality-probability-1.0",
     quality_multiplier = "simple-weapon-quality-multiplier-1.0",
@@ -378,20 +382,21 @@ function M.NewRecord(q, s, prefab)
     end
     return record
 end
+function M.CraftingRecipeName(prefab)
+    return crafting_recipe_names[prefab] or prefab
+end
+
 function M.IsCraft(item, recipe)
     -- Quantity fields (numtogive and override_numtogive_fn) are intentionally
     -- not part of this decision: the native DoBuild chain emits one builditem
     -- for the first product and spawns the rest directly. Those extra entities
     -- are assigned by randomforge/crafting/crafting at the audited SpawnPrefab boundary.
     local prefab = item ~= nil and item.prefab or nil
-    local recipe_name = prefab == "lighter" and LighterRules.recipe
-        or prefab == WreathRules.prefab and WreathRules.recipe
-        or prefab
     return prefab ~= nil
         and not M.upgrade_only[item.prefab]
         and M.Adapter(item.prefab) ~= nil
         and type(recipe) == "table"
-        and recipe.name == recipe_name
+        and recipe.name == M.CraftingRecipeName(prefab)
         and recipe.product == prefab
         and not recipe.manufactured
         and not recipe.is_deconstruction_recipe

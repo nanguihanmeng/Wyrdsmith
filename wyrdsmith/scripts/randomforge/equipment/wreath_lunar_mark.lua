@@ -1,3 +1,4 @@
+local Rules = require("randomforge/equipment/wreath_rules")
 local M = {}
 local NAME = "rf_wreath_lunar_mark"
 
@@ -45,7 +46,7 @@ local function refresh(inst)
     if inst._rf_lunar_task ~= nil then
         inst._rf_lunar_task:Cancel()
     end
-    inst._rf_lunar_task = inst:DoTaskInTime(2, function()
+    inst._rf_lunar_task = inst:DoTaskInTime(Rules.lunar_mark_duration, function()
         inst.components.debuff:Stop()
     end)
 end
@@ -73,6 +74,7 @@ function M.Install(inst)
         local state = { combat = combat, original = combat.GetAttacked_Internal }
         inst._rf_lunar_state = state
         inst._rf_lunar_vulnerability = bonuses.lunar_vulnerability
+        -- DST applies this source to regular damage before adding special damage.
         combat.externaldamagetakenmultipliers:SetModifier(inst, 1 + bonuses.lunar_vulnerability)
         state.wrapper = function(self, attacker, damage, weapon, stimuli, special, ...)
             if
@@ -80,7 +82,7 @@ function M.Install(inst)
                 and player_owned(attacker)
                 and ((damage or 0) > 0 or (special ~= nil and next(special) ~= nil))
             then
-                -- Inventory mutates special damage during absorption.
+                -- Any player or player-owned follower qualifies. Inventory mutates special damage during absorption.
                 local copy = {}
                 for kind, amount in pairs(special or {}) do
                     copy[kind] = amount

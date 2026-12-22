@@ -2,8 +2,10 @@ package.path = "wyrdsmith/scripts/?.lua;" .. package.path
 
 local Wreath = require("randomforge/equipment/wraith_wreath")
 local Rules = require("randomforge/equipment/quality_rules")
+local Durability = require("randomforge/equipment/durability")
 local WreathRules = require("randomforge/equipment/wreath_rules")
 local Recipe = require("randomforge/crafting/wreath_recipe")
+local Terminal = require("randomforge/crafting/terminal_forge")
 
 local now = 0
 function GetTime()
@@ -202,10 +204,11 @@ function inventory:ApplyDamage(amount)
 end
 owner.components.inventory = inventory
 Wreath.InstallPlayer(owner)
-Wreath.InstallItem(item)
+assert(Wreath.InstallItem(item))
 Wreath.Apply(item, 2, 0)
 local armor = item.components.armor
 assert(armor.maxcondition == 315 and perish.perishtime == 14400)
+assert(Durability.SharedPerishable(item) == perish)
 assert(spawned[1].name == "tophat_shadow_fx")
 local monster = entity()
 monster:AddTag("monster")
@@ -224,6 +227,14 @@ assert(armor.condition == 310 and owner.components.sanity.delta == -5)
 assert(spawned[2].AnimState.anim == "hit")
 inventory:ApplyDamage(100, player)
 assert(armor.condition == 290 and owner.components.sanity.delta == -10)
+local set_percent = perish.SetPercent
+function perish:SetPercent(percent)
+    self.SetPercent = set_percent
+    set_percent(self, percent)
+    armor:TakeDamage(10)
+end
+inventory:ApplyDamage(100, monster)
+assert(armor.condition == 275 and owner.components.sanity.delta == -15.5)
 now = 4
 item:advance()
 assert(not item:HasTag("forcefield") and armor:GetAbsorption() == 0.6)
@@ -232,13 +243,24 @@ assert(not item:HasTag("forcefield"))
 now = 9
 owner:PushEvent("attacked", { attacker = monster })
 assert(item:HasTag("forcefield"))
-local identity = { inst = item }
-Wreath.Remove(identity)
+local identity = { inst = item, record = Rules.NewRecord(2, 0, item.prefab) }
+assert(Durability.CanApply(identity))
+Durability.Remove(identity)
+Durability.ForgetComponent(identity, Wreath.Remove(item))
 assert(item.components.armor == nil and perish.perishtime == 4800)
+assert(Durability.SharedPerishable(item) == nil)
 assert(not item:HasTag("forcefield") and not item:HasTag("hide_percentage"))
 owner:PushEvent("attacked", { attacker = monster })
 assert(not item:HasTag("forcefield"))
-Wreath.Remove(identity)
+assert(Wreath.Remove(item) == nil)
+local other_armor = {}
+item.components.armor = other_armor
+assert(not Wreath.InstallItem(item) and item.components.armor == other_armor)
+assert(Durability.SharedPerishable(item) == nil and perish.perishtime == 4800)
+item.components.armor = nil
+assert(Wreath.InstallItem(item) and item.components.armor ~= armor)
+assert(Durability.CanApply(identity))
+assert(Durability.SharedPerishable(item) == perish)
 
 local health_curve = { 0, 0, 0.05, 0.10, 0.20, 0.35, 0.60, 1.00 }
 local lunar_damage = { 0, 0, 1, 2, 4, 7, 10, 18 }
@@ -277,4 +299,32 @@ assert(
 )
 assert(Rules.IsCraft(item, { name = WreathRules.recipe, product = WreathRules.prefab }))
 assert(not Rules.IsCraft(item, { name = WreathRules.prefab, product = WreathRules.prefab }))
-print("Wreath shield and recipe passed.")
+AllRecipes = {
+    [WreathRules.recipe] = {
+        name = WreathRules.recipe,
+        product = WreathRules.prefab,
+        builder_skill = registered.options.builder_skill,
+    },
+    [WreathRules.prefab] = { name = WreathRules.prefab, product = WreathRules.prefab },
+    [Rules.CraftingRecipeName("lighter")] = { name = Rules.CraftingRecipeName("lighter"), product = "lighter" },
+}
+local terminal_recipe
+Terminal.Register(function(name, ingredients, tech, options)
+    assert(name == "rf_ultimate_ghostflowerhat" and tech == "vault")
+    terminal_recipe = { name = name, product = options.product, skill = options.builder_skill }
+    return terminal_recipe
+end, function(name, count)
+    return { name = name, count = count }
+end, "vault", { NAMES = { GHOSTFLOWERHAT = "Wraith's Wreath" }, RECIPE_DESC = {} })
+assert(Terminal.HasRecipe(WreathRules.prefab) and not Terminal.HasRecipe("lighter"))
+assert(terminal_recipe.product == WreathRules.prefab and terminal_recipe.skill == "wendy_ghostflower_hat")
+local skilled = false
+local builder = {
+    CanLearn = function(_, recipe)
+        return recipe == terminal_recipe.name and skilled
+    end,
+}
+assert(not Terminal.CanCraft(builder, terminal_recipe))
+skilled = true
+assert(Terminal.CanCraft(builder, terminal_recipe))
+print("Wreath shield, lifecycle and recipes passed.")

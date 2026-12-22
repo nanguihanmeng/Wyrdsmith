@@ -1,4 +1,4 @@
-local WreathRules = require("randomforge/equipment/wreath_rules")
+local CoverageProfiles = require("randomforge/equipment/coverage_profiles")
 
 local M = {
     version = "strength-durability-1.1",
@@ -92,6 +92,23 @@ local function component(identity)
         return c.finiteuses, "finiteuses"
     end
 end
+
+function M.UsesSharedPerish(prefab)
+    local profile = CoverageProfiles[prefab]
+    return profile ~= nil and profile.shared_perish == true
+end
+
+function M.SetSharedPerishArmor(inst, armor)
+    inst._rf_shared_perish_armor = armor
+end
+
+function M.SharedPerishable(inst)
+    local armor = inst._rf_shared_perish_armor
+    if armor ~= nil and armor == inst.components.armor then
+        return inst.components.perishable
+    end
+end
+
 local function capture(identity)
     local c, kind = component(identity)
     if c == nil then
@@ -103,7 +120,7 @@ local function capture(identity)
         if type(maximum) ~= "number" or maximum <= 0 or maximum >= math.huge then
             return nil
         end
-        local perish = identity.inst.prefab == WreathRules.prefab and identity.inst.components.perishable or nil
+        local perish = M.SharedPerishable(identity.inst)
         state = {
             component = c,
             kind = kind,
@@ -274,6 +291,16 @@ function M.Remove(identity)
     setmaximum(state, state.base)
     setpercent(state, percent)
 end
+
+-- Remove restores the baseline before the adapter detaches its own component.
+-- The next application must capture the replacement, even on the same item.
+function M.ForgetComponent(identity, removed)
+    local state = identity._durability
+    if state ~= nil and state.component == removed then
+        identity._durability = nil
+    end
+end
+
 function M.RefreshArmorBase(identity)
     local state = identity and identity._durability
     if state == nil or not state.active or state.kind ~= "armor" then

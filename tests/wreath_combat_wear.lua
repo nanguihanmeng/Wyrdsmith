@@ -180,8 +180,8 @@ for _, quality in ipairs({ 1, 2, 8 }) do
     assert(item.components.waterproofer == waterproofer and item.components.insulator == insulator)
     local other = {}
     item.components.waterproofer = other
-    Wreath.Remove({ inst = item })
-    Wreath.Remove({ inst = item })
+    Wreath.Remove(item)
+    Wreath.Remove(item)
     assert(item.components.waterproofer == other and item.components.insulator == nil)
 end
 
