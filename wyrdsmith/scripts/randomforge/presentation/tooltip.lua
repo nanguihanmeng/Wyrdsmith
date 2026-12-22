@@ -105,10 +105,11 @@ function M.Feature(q, prefab, code)
         local fuel = M.FormatNumber(economy * 100, 1) .. "%"
         return string.format(
             text_for(
-                "借来的时间\n攻击燃料消耗减少 %s\n濒危时最多暂缓 %g 年老化 · %g 秒",
-                "Borrowed Time\nAttack Fuel Saved %s\nWhen in peril, defer up to %g years of aging for %g s"
+                "借来的时间\n攻击燃料消耗减少 %s\n老年手持有燃料的警钟，敌方直击预计达 %g 岁时触发\n最多暂缓 %g 年老化 · %g 秒",
+                "Borrowed Time\nAttack Fuel Saved %s\nWield while old and fueled. Enemy hits reaching age %g trigger it\nDefer up to %g years of aging for %g s"
             ),
             fuel,
+            BorrowedTimeRules.trigger_age,
             BorrowedTimeRules.capacity[q],
             BorrowedTimeRules.window[q]
         )
@@ -252,21 +253,33 @@ function M.HistoryLines(prefab, q, s, code, history, status, inactive)
             percent(wreath.sanity),
             percent(wreath.elixir)
         )
-        local abigail = string.format(
-            text_for("阿比盖尔：生命 +%s · 普攻 +%s", "Abigail: Health +%s · Attack +%s"),
-            percent(wreath.health),
-            percent(wreath.damage)
+        lines[#lines + 1] =
+            string.format(text_for("阿比盖尔：生命 +%s", "Abigail: Health +%s"), percent(wreath.health))
+        lines[#lines + 1] = string.format(
+            text_for("暗影亲和：普攻 +%s", "Shadow affinity: Attack +%s"),
+            percent(wreath.shadow_damage)
         )
-        if wreath.planar > 0 then
-            abigail = abigail
-                .. string.format(text_for(" · 位面防御 +%d", " · Planar Defense +%d"), wreath.planar)
-        end
-        lines[#lines + 1] = abigail
+        lines[#lines + 1] = string.format(
+            text_for(
+                "月亮亲和：位面伤害 +%d · 位面防御 +%d",
+                "Lunar affinity: Planar Damage +%d · Planar Defense +%d"
+            ),
+            wreath.lunar_damage,
+            wreath.lunar_defense
+        )
+        lines[#lines + 1] = string.format(
+            text_for(
+                "月亮印记：易伤 +%s · 队伍位伤 +%s",
+                "Lunar mark: Vulnerability +%s · Team planar +%s"
+            ),
+            percent(wreath.lunar_vulnerability),
+            string.format("%g", wreath.lunar_team_planar)
+        )
     end
     if wreath then
         local reduction = WreathRules.DamageReduction(q, s)
         if reduction > 0 then
-            lines[#lines + 1] = text_for("阿比盖尔减伤 ", "Abigail Damage Reduction ")
+            lines[#lines + 1] = text_for("暗影亲和减伤 ", "Shadow Affinity Damage Reduction ")
                 .. M.FormatPercent(reduction)
         end
     end
@@ -330,18 +343,22 @@ local function reforge_line(prefab, count, is_equipment)
     local growth = durability.HasReforgeGrowth(prefab)
     local label = growth and text_for("复铸成长 %d/%d", "Reforges %d/%d")
         or text_for("复铸记录 %d/%d", "Reforges %d/%d")
-    local recovery = is_equipment
-            and growth
-            and count == maximum
-            and text_for(" · 脱战恢复耐久", " · Repairs outside combat")
-        or ""
+    local kind = is_equipment and count == maximum and durability.ReforgeMendingKind(prefab)
+    local recovery = ""
+    if kind == "fueled" then
+        recovery = text_for(" · 脱战恢复燃料", " · Refuels outside combat")
+    elseif kind == "perishable" then
+        recovery = text_for(" · 脱战恢复保鲜", " · Refreshes outside combat")
+    elseif kind then
+        recovery = text_for(" · 脱战恢复耐久", " · Repairs outside combat")
+    end
     return string.format(label, count, maximum) .. recovery
 end
 
 -- values is the DisplayState sample: { flags, damage, absorption, planar }.
 -- Only flagged, finite values are printed; a missing getter omits the line
 -- instead of fabricating 0 or a dash.
-function M.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge)
+function M.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge, controller)
     if item == nil or not valid_quality(q, s) then
         return ""
     end
@@ -354,10 +371,16 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
         local lines = {
             quality_line(q, s),
             text_for("原装备 ", "Original Gear ") .. name,
-            text_for("炼金引擎旁右键物品栏玉佩", "Right-click the remnant near an Alchemy Engine"),
-            text_for("或拿起玉佩左键点击引擎", "Or hold it and left-click the Engine"),
-            Reforge.CostText(reforges),
         }
+        if controller then
+            lines[#lines + 1] =
+                text_for("靠近炼金引擎后选择「复铸」", "Select Reforge near an Alchemy Engine")
+        else
+            lines[#lines + 1] =
+                text_for("炼金引擎旁右键物品栏玉佩", "Right-click the remnant near an Alchemy Engine")
+            lines[#lines + 1] = text_for("或拿起玉佩左键点击引擎", "Or hold it and left-click the Engine")
+        end
+        lines[#lines + 1] = Reforge.CostText(reforges)
         if expanded then
             lines[#lines + 1] = reforge_line(prefab, reforges or 0, false)
         end
@@ -427,8 +450,8 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
             lines[#lines + 1] = reforge_line(item.prefab, reforges, true)
         end
         if can_reforge then
-            lines[#lines + 1] =
-                text_for("拿起装备左键点击炼金引擎", "Hold the item and left-click the Alchemy Engine")
+            lines[#lines + 1] = controller and text_for("复铸地点 · 炼金引擎", "Reforge at an Alchemy Engine")
+                or text_for("拿起装备左键点击炼金引擎", "Hold the item and left-click the Alchemy Engine")
             lines[#lines + 1] = Reforge.CostText(reforges)
         end
         for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status, empty_lighter)) do

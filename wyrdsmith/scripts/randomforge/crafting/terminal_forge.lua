@@ -58,16 +58,18 @@ function M.CanUse(player, station)
 end
 
 function M.Register(add_recipe, ingredient, tech, strings)
-    local prefabs = {}
+    local prefabs, recipes = {}, {}
     for prefab in pairs(Rules.supported) do
-        local original = AllRecipes[prefab]
+        local original = AllRecipes[Rules.CraftingRecipeName(prefab)]
+        -- The combat lighter remains exclusive to its own crafting station.
         if prefab ~= "lighter" and Rules.IsCraft({ prefab = prefab }, original) then
             prefabs[#prefabs + 1] = prefab
+            recipes[prefab] = original
         end
     end
     table.sort(prefabs)
     for _, prefab in ipairs(prefabs) do
-        local original = AllRecipes[prefab]
+        local original = recipes[prefab]
         local alias = prefix .. prefab
         local ingredients = {}
         for _, row in ipairs(cost_order) do

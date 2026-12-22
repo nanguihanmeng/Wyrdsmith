@@ -5,7 +5,7 @@ local function direct_attacker(inst, attacker)
         and attacker ~= inst
         and attacker:IsValid()
         and not attacker:HasTag("player")
-        and (attacker.components.combat ~= nil or attacker:HasTag("projectile"))
+        and (attacker.components.combat ~= nil or attacker:HasTag("projectile") or Rules.combat_effects[attacker.prefab])
         and not inst.components.combat:IsAlly(attacker)
 end
 
@@ -33,9 +33,20 @@ local BorrowedTime = Class(function(self, inst)
     local on_take_damage = oldager.OnTakeDamage
     -- At this point native combat has already applied armor and damage defenses.
     oldager.OnTakeDamage = function(component, amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)
-        if amount < 0 and afflicter ~= nil and self.attacker == afflicter and not component._taking_time_damage then
-            self.attacker = nil
-            amount = self:Defer(amount)
+        if amount < 0 and afflicter ~= nil and not component._taking_time_damage then
+            if self.attacker == afflicter then
+                self.attacker = nil
+                amount = self:Defer(amount)
+            elseif
+                overtime == false
+                and Rules.direct_health_effects[afflicter.prefab]
+                and direct_attacker(inst, afflicter)
+                and not inst.components.health:IsInvincible()
+                and not inst.is_teleporting
+            then
+                -- The beam's direct pulses enter health without calling Combat.
+                amount = self:Defer(amount)
+            end
         end
         return on_take_damage(component, amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)
     end

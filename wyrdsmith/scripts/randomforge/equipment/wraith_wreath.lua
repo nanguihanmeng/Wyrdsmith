@@ -1,9 +1,17 @@
 local Rules = require("randomforge/equipment/wreath_rules")
+local Shield = require("randomforge/equipment/wreath_shield")
+local LunarMark = require("randomforge/equipment/wreath_lunar_mark")
+local InstallAura = require("randomforge/presentation/wreath_aura")
+local Durability = require("randomforge/equipment/durability")
 local M = {}
 local WREATH_SOURCE = "wyrdsmith_wreath"
 
+local function is_valid(inst)
+    return inst ~= nil and (inst.IsValid == nil or inst:IsValid())
+end
+
 local function worn_bonuses(player)
-    if player == nil or not player:IsValid() or player:HasTag("playerghost") then
+    if player == nil or player.prefab ~= "wendy" or not player:IsValid() or player:HasTag("playerghost") then
         return nil
     end
     local inventory = player.components.inventory
@@ -29,13 +37,21 @@ end
 local function refresh_abigail(ghost, restored_health)
     local health = ghost.components.health
     local bonuses, reduction = abigail_bonuses(ghost)
+    local lunar = ghost:HasTag("lunar_aligned")
+    local shadow = ghost:HasTag("shadow_aligned")
     local defense = ghost.components.planardefense
-    if bonuses ~= nil and bonuses.planar > 0 then
-        defense:AddBonus(ghost, bonuses.planar, WREATH_SOURCE)
+    if lunar and bonuses ~= nil and bonuses.lunar_defense > 0 then
+        defense:AddBonus(ghost, bonuses.lunar_defense, WREATH_SOURCE)
     else
         defense:RemoveBonus(ghost, WREATH_SOURCE)
     end
-    if reduction ~= nil and reduction > 0 then
+    local damage = ghost.components.planardamage
+    if lunar and bonuses ~= nil and bonuses.lunar_damage > 0 then
+        damage:AddBonus(ghost, bonuses.lunar_damage, WREATH_SOURCE)
+    else
+        damage:RemoveBonus(ghost, WREATH_SOURCE)
+    end
+    if shadow and reduction ~= nil and reduction > 0 then
         health.externalabsorbmodifiers:SetModifier(ghost, reduction, WREATH_SOURCE)
     else
         health.externalabsorbmodifiers:RemoveModifier(ghost, WREATH_SOURCE)
@@ -45,7 +61,10 @@ local function refresh_abigail(ghost, restored_health)
         local current = restored_health or health.currenthealth
         health.maxhealth = maximum
         if not health:IsDead() then
-            health:SetPercent(current / maximum, true)
+            if restored_health ~= nil or current > maximum then
+                health:SetVal(math.min(current, maximum))
+            end
+            health:DoDelta(0, true, nil, true, nil, true)
         end
         local owner = ghost._playerlink
         local bar = owner and owner.components.pethealthbar
@@ -73,61 +92,132 @@ local function add_weather_component(inst, name)
     return component
 end
 
+local function pair_is_mounted(inst, installed)
+    return is_valid(inst)
+        and inst.components.armor == installed.armor
+        and Durability.SharedPerishable(inst) == installed.perish
+end
+
 function M.InstallItem(inst)
+    if inst._rf_wreath_installed ~= nil then
+        return pair_is_mounted(inst, inst._rf_wreath_installed)
+    end
     local perish = inst.components.perishable
+    local equippable = inst.components.equippable
+    if perish == nil or inst.components.armor ~= nil or equippable == nil then
+        return false
+    end
+    local base_perish_time = perish.perishtime
     local armor = inst:AddComponent("armor")
     armor:InitCondition(Rules.wear_capacity, Rules.absorption)
+    armor.condition = armor.maxcondition * math.max(0, math.min(1, perish:GetPercent()))
+    local installed = {
+        armor = armor,
+        perish = perish,
+        perish_time = base_perish_time,
+        equippable = equippable,
+        inventoryitem = inst.components.inventoryitem,
+    }
+    inst._rf_wreath_installed = installed
+    Durability.SetSharedPerishArmor(inst, armor)
+    perish:SetNewMaxPerishTime(TUNING.TOTAL_DAY_TIME * Rules.perish_days)
+    if not inst:HasTag("hide_percentage") then
+        inst:AddTag("hide_percentage")
+        installed.hide_percentage = true
+    end
     inst._rf_wreath_sanity = inst.components.equippable.dapperness
 
     -- Perishable owns both the saved fraction and the inventory meter.
     armor.OnSave = function() end
-    armor.GetPercent = function()
-        return math.max(0, perish:GetPercent())
+    armor.GetPercent = function(self)
+        return pair_is_mounted(inst, installed) and math.max(0, perish:GetPercent())
+            or self.condition / self.maxcondition
     end
     armor.SetCondition = function(self, amount)
+        if not pair_is_mounted(inst, installed) then
+            return
+        end
         self.condition = math.clamp(amount, 0, self.maxcondition)
         perish:SetPercent(self.condition / self.maxcondition)
-        if self.condition <= 0 and inst:IsValid() then
-            local owner = inst.components.inventoryitem.owner
+        if self.condition <= 0 and pair_is_mounted(inst, installed) then
+            local inventoryitem = inst.components.inventoryitem
+            local owner = inventoryitem ~= nil and inventoryitem.owner or nil
             if owner ~= nil then
                 owner:PushEvent("armorbroke", { armor = inst })
             end
-            perish:Perish()
+            if pair_is_mounted(inst, installed) then
+                perish:Perish()
+            end
         end
     end
     local get_absorption = armor.GetAbsorption
     armor.GetAbsorption = function(self, ...)
-        if inst._rf_wreath_bonuses ~= nil then
+        if inst._rf_wreath_bonuses ~= nil and pair_is_mounted(inst, installed) then
             return get_absorption(self, ...)
         end
     end
     local take_damage = armor.TakeDamage
     local last_hit
     armor.TakeDamage = function(self, wear, ...)
-        local is_combat_wear = self._rf_wreath_combat_wear
+        if not pair_is_mounted(inst, installed) then
+            return
+        end
+        local hit = installed.hit
+        local shield = installed.shield
+        local sanity_wear
         -- Native inventory applies wear once per armor. Its callbacks can apply other wear.
-        self._rf_wreath_combat_wear = nil
-        if is_combat_wear and wear > 0 and self.condition > 0 then
+        installed.hit = nil
+        if hit ~= nil and wear > 0 and self.condition > 0 then
             -- TakeDamage still applies its native loss multipliers.
             local multiplier = self.conditionlossmultipliers:Get()
             if multiplier > 0 then
                 local now = GetTime()
-                if last_hit ~= nil and now >= last_hit and now - last_hit <= Rules.followup_window then
+                sanity_wear = wear * multiplier
+                local shield_wear = shield ~= nil and shield.wear_multiplier(hit.attacker)
+                if shield_wear then
+                    wear = wear * shield_wear
+                elseif last_hit ~= nil and now >= last_hit and now - last_hit <= Rules.followup_window then
                     wear = wear * Rules.followup_wear
                 end
                 wear = math.min(wear, self.maxcondition * Rules.max_wear_fraction / multiplier)
                 last_hit = now
             end
         end
+        if shield ~= nil then
+            return shield.take_damage(sanity_wear, take_damage, self, wear, ...)
+        end
         return take_damage(self, wear, ...)
     end
-    inst:ListenForEvent("perishchange", function(_, data)
-        armor.condition = armor.maxcondition * math.max(0, data.percent)
-    end)
+    local function on_perish(_, data)
+        if pair_is_mounted(inst, installed) then
+            armor.condition = armor.maxcondition * math.max(0, data.percent)
+        end
+    end
+    installed.on_perish = on_perish
+    inst:ListenForEvent("perishchange", on_perish)
+    return true
 end
 
 function M.Apply(inst, quality, damage_reduction)
+    if not is_valid(inst) or inst.components == nil then
+        return false
+    end
+    local installed = inst._rf_wreath_installed
+    if
+        installed == nil
+        or not pair_is_mounted(inst, installed)
+        or inst.components.equippable ~= installed.equippable
+    then
+        return false
+    end
     local bonuses = Rules.bonuses[quality]
+    if installed.shield == nil then
+        installed.shield = Shield.Install(inst)
+        installed.aura = InstallAura(inst)
+    else
+        installed.shield.refresh()
+        installed.aura.refresh()
+    end
     inst._rf_wreath_bonuses = bonuses
     inst._rf_wreath_damage_reduction = damage_reduction
     inst.components.equippable.dapperness = inst._rf_wreath_sanity * (1 + bonuses.sanity)
@@ -140,14 +230,32 @@ function M.Apply(inst, quality, damage_reduction)
         insulator:SetSummer()
         insulator:SetInsulation(Rules.summer_insulation)
     end
-    refresh_owner(inst.components.inventoryitem.owner)
+    local inventoryitem = inst.components.inventoryitem
+    if inventoryitem == installed.inventoryitem and inventoryitem ~= nil then
+        refresh_owner(inventoryitem.owner)
+    end
     return true
 end
 
 function M.Remove(inst)
+    if not is_valid(inst) then
+        return
+    end
+    local installed = inst._rf_wreath_installed
+    if installed == nil then
+        return
+    end
+    if installed.shield ~= nil and installed.shield.remove ~= nil then
+        installed.shield.remove()
+    end
+    if installed.aura ~= nil and installed.aura.remove ~= nil then
+        installed.aura.remove()
+    end
     inst._rf_wreath_bonuses = nil
     inst._rf_wreath_damage_reduction = nil
-    inst.components.equippable.dapperness = inst._rf_wreath_sanity
+    if inst.components.equippable == installed.equippable then
+        inst.components.equippable.dapperness = inst._rf_wreath_sanity
+    end
     if inst._rf_wreath_weather ~= nil then
         for name, component in pairs(inst._rf_wreath_weather) do
             if inst.components[name] == component then
@@ -156,23 +264,42 @@ function M.Remove(inst)
         end
         inst._rf_wreath_weather = nil
     end
-    refresh_owner(inst.components.inventoryitem.owner)
+    if inst.components.inventoryitem == installed.inventoryitem and installed.inventoryitem ~= nil then
+        refresh_owner(installed.inventoryitem.owner)
+    end
+    if inst.RemoveEventCallback ~= nil then
+        inst:RemoveEventCallback("perishchange", installed.on_perish)
+    end
+    Durability.ClearSharedPerishArmor(inst, installed.armor)
+    if inst.components.armor == installed.armor then
+        inst:RemoveComponent("armor")
+    end
+    if inst.components.perishable == installed.perish then
+        installed.perish:SetNewMaxPerishTime(installed.perish_time)
+    end
+    if installed.hide_percentage then
+        inst:RemoveTag("hide_percentage")
+    end
+    inst._rf_wreath_installed = nil
+    inst._rf_wreath_sanity = nil
+    return installed.armor
 end
 
 local function install_combat_wear(inventory)
     local apply_damage = inventory.ApplyDamage
     inventory.ApplyDamage = function(self, ...)
         local crown = self:GetEquippedItem(EQUIPSLOTS.HEAD)
-        local armor = crown ~= nil and crown._rf_wreath_bonuses ~= nil and crown.components.armor
-        if not armor then
+        local installed = crown ~= nil and crown._rf_wreath_bonuses ~= nil and crown._rf_wreath_installed
+        if not installed or not pair_is_mounted(crown, installed) then
             return apply_damage(self, ...)
         end
 
         -- Combat's inventory call supplies the context that Armor:TakeDamage lacks.
-        local previous = armor._rf_wreath_combat_wear
-        armor._rf_wreath_combat_wear = true
+        local previous = installed.hit
+        local _, attacker = ...
+        installed.hit = { attacker = attacker }
         local ok, remaining, special = pcall(apply_damage, self, ...)
-        armor._rf_wreath_combat_wear = previous
+        installed.hit = previous
         if not ok then
             error(remaining, 0)
         end
@@ -202,24 +329,44 @@ function M.InstallPlayer(player)
 end
 
 function M.InstallAbigail(ghost)
+    ghost:ListenForEvent("onhitother", function(_, data)
+        local bonuses = abigail_bonuses(ghost)
+        if bonuses ~= nil and ghost:HasTag("lunar_aligned") then
+            LunarMark.Apply(data, bonuses)
+        end
+    end)
     local health = ghost.components.health
     local set_max_health = health.SetMaxHealth
     health.SetMaxHealth = function(self, maximum)
         return set_max_health(self, maximum + bonus_health(ghost))
     end
     local set_val = health.SetVal
+    local function pack(...)
+        return { n = select("#", ...), ... }
+    end
     health.SetVal = function(self, value, ...)
+        local depth = ghost._rf_wreath_setval_depth or 0
         local extra = bonus_health(ghost)
-        if extra == 0 or ghost._rf_wreath_setting_health then
+        if extra == 0 or depth > 0 then
             return set_val(self, value, ...)
         end
-        -- Native Sisturn decay compares current health with base_max_health.
-        local base = ghost.base_max_health
-        ghost._rf_wreath_setting_health = true
-        ghost.base_max_health = base + extra
-        set_val(self, value, ...)
-        ghost.base_max_health = base
-        ghost._rf_wreath_setting_health = nil
+
+        ghost._rf_wreath_setval_depth = 1
+        local result = pack(pcall(set_val, self, value, ...))
+        ghost._rf_wreath_setval_depth = nil
+        if not result[1] then
+            error(result[2], 0)
+        end
+        if is_valid(ghost) and ghost.components.health == self and not self:IsDead() then
+            local native_maximum = ghost.base_max_health + ghost.bonus_max_health
+            if self.maxhealth == native_maximum then
+                local extra = bonus_health(ghost)
+                if extra > 0 then
+                    self.maxhealth = native_maximum + extra
+                end
+            end
+        end
+        return unpack(result, 2, result.n)
     end
 
     local save_health, load_health = health.OnSave, health.OnLoad
@@ -258,8 +405,8 @@ function M.InstallAbigail(ghost)
     combat.CalcDamage = function(self, ...)
         local damage, special = calc_damage(self, ...)
         local bonuses = abigail_bonuses(ghost)
-        if bonuses ~= nil and not ghost:HasTag("gestalt") then
-            damage = damage * (1 + bonuses.damage)
+        if bonuses ~= nil and ghost:HasTag("shadow_aligned") then
+            damage = damage * (1 + bonuses.shadow_damage)
         end
         return damage, special
     end

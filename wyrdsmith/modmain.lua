@@ -17,10 +17,10 @@ local Crafting = G.require("randomforge/crafting/crafting")
 local Upgrade = G.require("randomforge/equipment/upgrade_identity")
 local Cosmetics = G.require("randomforge/presentation/cosmetics")
 local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
-local WreathRules = G.require("randomforge/equipment/wreath_rules")
 local Wreath = G.require("randomforge/equipment/wraith_wreath")
 local Lighter = G.require("randomforge/equipment/willow_lighter")
 local LighterRecipe = G.require("randomforge/crafting/lighter_recipe")
+local WreathRecipe = G.require("randomforge/crafting/wreath_recipe")
 local LighterFuel = G.require("randomforge/equipment/lighter_fuel")
 local LighterBernie = G.require("randomforge/equipment/lighter_bernie")
 local InstallLighterAura = G.require("randomforge/presentation/lighter_aura")
@@ -40,6 +40,8 @@ local LedgerBook = G.require("randomforge/history/ledger_book")
 
 PrefabFiles = { "rf_item_state", "rf_ultimate_fx", "rf_history_state", "rf_display_state", Reforge.prefab }
 PrefabFiles[#PrefabFiles + 1] = "rf_lighter_fx"
+PrefabFiles[#PrefabFiles + 1] = "rf_wreath_forcefieldfx"
+PrefabFiles[#PrefabFiles + 1] = "rf_wreath_lunar_mark"
 PrefabFiles[#PrefabFiles + 1] = LedgerBook.prefab
 if not G.TheNet:IsDedicated() then
     Assets = {
@@ -144,6 +146,7 @@ for _, prefab in G.ipairs({ "pocketwatch_warp", "pocketwatch_heal" }) do
 end
 if type(AddRecipe2) == "function" then
     LighterRecipe.Register(AddRecipe2, G.Ingredient, G.TECH.MAGIC_THREE, G.STRINGS)
+    WreathRecipe.Register(AddRecipe2, G.Ingredient, G.TECH.MAGIC_TWO, G.STRINGS)
     Terminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS)
     AddPrefabPostInit("researchlab3", function(inst)
         inst:AddTag(LighterRecipe.station_tag)
@@ -234,13 +237,7 @@ end
 for prefab in G.pairs(Rules.supported) do
     AddPrefabPostInit(prefab, function(inst)
         Cosmetics.InstallItem(inst)
-        if inst.prefab == WreathRules.prefab then
-            inst:AddTag("hide_percentage")
-        end
         if G.TheWorld.ismastersim then
-            if inst.prefab == WreathRules.prefab then
-                Wreath.InstallItem(inst)
-            end
             inst:AddComponent("rf_identity")
             inst:AddComponent("rf_history")
             if inst.prefab == "lighter" then
@@ -326,11 +323,15 @@ if not G.TheNet:IsDedicated() then
         end)
     end
     local NativeHover = G.require("randomforge/presentation/native_hover")
+    local ControllerInfo = G.require("randomforge/presentation/controller_info")
+    local OreNameWave = G.require("randomforge/presentation/ore_name_wave")
     local LedgerClient = G.require("randomforge/presentation/ledger_client")
     Assets[#Assets + 1] = Asset("ATLAS", LedgerBook.atlas)
     Assets[#Assets + 1] = Asset("IMAGE", "images/rf_forge_ledger_ui.tex")
     Assets[#Assets + 1] = Asset("ANIM", "anim/cookbook_newrecipe.zip")
     AddClassPostConstruct("widgets/controls", G.require("randomforge/presentation/borrowed_time_hud"))
+    AddClassPostConstruct("widgets/controls", ControllerInfo.InstallControls)
+    AddClassPostConstruct("widgets/inventorybar", ControllerInfo.InstallInventory)
     AddClassPostConstruct("components/builder_replica", Terminal.InstallReplica)
     AddClassPostConstruct("widgets/redux/craftingmenu_ingredients", Terminal.InstallIngredientWidget)
     AddClassPostConstruct("widgets/itemtile", G.require("randomforge/presentation/item_tile"))
@@ -339,6 +340,8 @@ if not G.TheNet:IsDedicated() then
         LedgerClient.InstallTile(tile)
     end)
     AddClassPostConstruct("widgets/hoverer", function(hoverer)
+        -- The overlay reads the tooltip after NativeHover adds the detail lines.
         NativeHover.InstallHoverer(hoverer)
+        OreNameWave.Install(hoverer)
     end)
 end

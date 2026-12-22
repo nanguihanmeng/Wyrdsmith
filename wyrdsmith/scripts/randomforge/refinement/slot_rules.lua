@@ -1,4 +1,5 @@
 local Catalog = require("randomforge/meteors/catalog")
+local Language = require("randomforge/language")
 
 local M = {
     Window = 4,
@@ -24,13 +25,30 @@ local profiles = {
     { family = "rocky", quality = 3, planar = "planardefense", share = 0.5 },
 }
 local equipped_effects = {
-    { family = "savanna", label = "移动速度 +%d%%", values = { 5, 10, 15 } },
-    { family = "grass", label = "食物与药物回血 +%d%%", values = { 5, 10, 15 } },
-    { family = "birch", label = "负理智光环消耗 −%d%%", values = { 5, 10, 15 } },
-    { family = "forest", label = "护甲挡伤磨损 −%d%%", values = { 5, 10, 15 }, armor_only = true },
+    { family = "savanna", label = "移动速度 +%d%%", en = "Movement speed +%d%%", values = { 5, 10, 15 } },
+    {
+        family = "grass",
+        label = "食物与药物回血 +%d%%",
+        en = "Food and medicine healing +%d%%",
+        values = { 5, 10, 15 },
+    },
+    {
+        family = "birch",
+        label = "负理智光环消耗 −%d%%",
+        en = "Negative sanity aura drain −%d%%",
+        values = { 5, 10, 15 },
+    },
+    {
+        family = "forest",
+        label = "护甲挡伤磨损 −%d%%",
+        en = "Armor damage wear −%d%%",
+        values = { 5, 10, 15 },
+        armor_only = true,
+    },
     {
         family = "marsh",
         label = "防水率 +%d 个百分点",
+        en = "Waterproofing +%d percentage points",
         values = { 3, 6, 10 },
         armor_only = true,
         waterproof = true,
@@ -164,24 +182,28 @@ function M.Describe(code)
     end
     if profile.ratio ~= nil then
         return string.format(
-            "余焰溅射 · 每个额外目标 %.0f%% · 最多 %d 个",
+            Language.Text(
+                "余焰溅射 · 每个额外目标 %.0f%% · 最多 %d 个",
+                "Ember splash · %.0f%% per extra target · up to %d"
+            ),
             profile.ratio * 100,
             profile.targets
         )
     end
     if profile.damage_bonus ~= nil then
-        return string.format("普通伤害 +%d%%", profile.damage_bonus)
+        return string.format(Language.Text("普通伤害 +%d%%", "Normal damage +%d%%"), profile.damage_bonus)
     end
     if profile.effect ~= nil then
-        return string.format(profile.effect.label, profile.percent)
+        return string.format(Language.Text(profile.effect.label, profile.effect.en), profile.percent)
     end
     local channel, bonus = M.PlanarBonus(code)
     if channel ~= nil then
-        local label = channel == "planardamage" and "位面伤害" or "位面防护"
+        local label = channel == "planardamage" and Language.Text("位面伤害", "Planar damage")
+            or Language.Text("位面防护", "Planar defense")
         return string.format("%s +%g", label, bonus)
     end
     return string.format(
-        "夏季隔热 +%d · 火焰伤害 −%.0f%%",
+        Language.Text("夏季隔热 +%d · 火焰伤害 −%.0f%%", "Summer insulation +%d · Fire damage −%.0f%%"),
         profile.insulation,
         (1 - profile.fire_scale) * 100
     )

@@ -9,6 +9,10 @@ local LighterState = require("randomforge/equipment/lighter_state")
 local Refine = require("randomforge/refinement/slot_rules")
 local DisplayState = require("randomforge/presentation/display_state")
 local Language = require("randomforge/language")
+local LinkFocus = require("randomforge/presentation/controller_focus")
+local Paging = require("randomforge/presentation/controller_paging")
+local Catalog = require("randomforge/meteors/catalog")
+local QualityText = require("randomforge/presentation/quality_text")
 
 local PAGE_SIZE = 12
 local ScreenClass = Class(Screen, function(self, player, station, submit, craft)
@@ -46,6 +50,10 @@ local ScreenClass = Class(Screen, function(self, player, station, submit, craft)
     )
     self.hammer:SetPosition(295, 126)
 
+    self.mineral_grade = self.dialog:AddChild(QualityText())
+    self.mineral_grade:SetPosition(-110, 210)
+    self.mineral_grade:Hide()
+
     self.description = self.dialog:AddChild(Text(CHATFONT, 26))
     self.description:SetPosition(0, 60)
     self.items = self.dialog:AddChild(Widget("items"))
@@ -79,10 +87,10 @@ local ScreenClass = Class(Screen, function(self, player, station, submit, craft)
         self:Refresh()
     end, "下一页", { 128, 48 }))
     self.next:SetPosition(0, -180)
-    local close = self.dialog:AddChild(Templates.StandardButton(function()
+    self.close = self.dialog:AddChild(Templates.StandardButton(function()
         self:Close()
     end, "关闭", { 128, 48 }))
-    close:SetPosition(172, -180)
+    self.close:SetPosition(172, -180)
     self.default_focus = self.equipment
     self.refresh_inventory = function()
         if not self.pending then
@@ -251,6 +259,14 @@ function ScreenClass:Refresh()
     self.numeric_preview = self.feedback == nil
         and profile ~= nil
         and (profile.damage_bonus ~= nil or profile.planar ~= nil)
+    local tier = ore ~= nil and ore:IsValid() and Catalog.OreTier(ore.prefab) or nil
+    if tier ~= nil then
+        self.mineral_grade:SetContent("「" .. Catalog.OreGrade(tier) .. "」", tier, CHATFONT, 20, nil, true)
+        self.mineral_grade:Show()
+    else
+        self.mineral_grade:SetContent("", nil, CHATFONT, 20)
+        self.mineral_grade:Hide()
+    end
     ShowItem(self.equipment.picture, equipment)
     ShowItem(self.mineral.picture, ore)
     ShowItem(self.preview.picture, code ~= nil and equipment or self.finished)
@@ -334,6 +350,18 @@ function ScreenClass:Refresh()
     else
         self.next:Disable()
     end
+    local buttons = {
+        self.equipment,
+        self.mineral,
+        self.hammer,
+        self.refine_slots[1],
+        self.refine_slots[2],
+        self.refine_slots[3],
+        self.close,
+        self.craft_buttons[2],
+        self.craft_buttons[3],
+    }
+    local first_choice
     for index = 1, PAGE_SIZE do
         local item = choices[(self.page - 1) * PAGE_SIZE + index]
         if item == nil then
@@ -343,6 +371,9 @@ function ScreenClass:Refresh()
             self:ChooseItem(item)
         end, nil, { 125, 65 }))
         button:SetPosition(-355 + ((index - 1) % 6) * 142, 0 - math.floor((index - 1) / 6) * 78)
+        button:SetHoverText(item:GetDisplayName())
+        first_choice = first_choice or button
+        buttons[#buttons + 1] = button
         local image = button:AddChild(Image())
         image:SetPosition(-32, 0)
         image:SetClickable(false)
@@ -353,6 +384,7 @@ function ScreenClass:Refresh()
         label:EnableWordWrap(true)
         label:SetClickable(false)
     end
+    LinkFocus(self, first_choice or self.equipment, buttons)
 end
 
 function ScreenClass:Hammer()
@@ -416,8 +448,18 @@ function ScreenClass:Close()
     TheFrontEnd:PopScreen(self)
 end
 
+function ScreenClass:GetHelpText()
+    if not self.pending then
+        return Paging.HelpText(self.previous, self.next)
+    end
+    return Paging.HelpText()
+end
+
 function ScreenClass:OnControl(control, down)
     if ScreenClass._base.OnControl(self, control, down) then
+        return true
+    end
+    if not self.pending and Paging.OnControl(control, down, self.previous, self.next) then
         return true
     end
     if not down and control == CONTROL_CANCEL then

@@ -190,4 +190,18 @@ Client.Focus(rolled.item)
 assert(rolled.tooltip:find("2", 1, true), "a new rank context is also discovered without a prior notice")
 Client.Receive("rank", rolled.item, 3, 8, 1)
 assert(rolled.tooltip:find("2", 1, true), "an old epoch is ignored even at the same publication day")
+
+leave(rolled)
+TheWorld = { ismastersim = false }
+local before = dispatched
+assert(Client.ControllerRankLine(first.item, true) == nil)
+Client.ControllerRankLine(first.item, false)
+assert(dispatched == before + 1, "controller frames share the same request")
+advance(12)
+Client.ControllerRankLine(first.item, false)
+advance(18)
+Client.ControllerRankLine(first.item, false)
+assert(dispatched == before + 2, "a held cursor only retries once")
+Client.Receive("rank", first.item, 1)
+assert(Client.ControllerRankLine(first.item, false):find("1", 1, true))
 print("RF_LEDGER_HOVER_PASS")
