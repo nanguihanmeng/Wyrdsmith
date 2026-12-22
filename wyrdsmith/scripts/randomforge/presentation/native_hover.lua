@@ -484,7 +484,8 @@ local function update_ground(hoverer)
     -- Quality colour belongs to the native text object; the font, scale,
     -- following and secondary action line remain native.
     local quality = Rules.qualities[q]
-    if quality ~= nil and type(text.SetColour) == "function" then
+    local wet = type(item.GetIsWet) == "function" and item:GetIsWet()
+    if not wet and quality ~= nil and type(text.SetColour) == "function" then
         pcall(text.SetColour, text, unpack(quality.color))
     end
 
