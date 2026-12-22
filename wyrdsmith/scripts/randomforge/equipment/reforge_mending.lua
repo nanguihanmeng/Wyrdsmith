@@ -47,7 +47,9 @@ end
 
 local function component_is_mounted(identity, state)
     local item = identity.inst
-    return item:IsValid() and item.components[state.kind] == state.component
+    return item:IsValid()
+        and item.components[state.kind] == state.component
+        and (state.perish == nil or item.components.perishable == state.perish)
 end
 
 local function current_owner(identity)
@@ -140,7 +142,7 @@ function M.Apply(identity, capped, wear)
     end
     if state == nil then
         local event = (kind == "perishable" or (wear and wear.perish ~= nil)) and "perishchange" or "percentusedchange"
-        state = { component = component, kind = kind, event = event }
+        state = { component = component, kind = kind, event = event, perish = wear and wear.perish }
         state.on_wear = function()
             if not component_is_mounted(identity, state) or identity._durability_loading then
                 stop_owner(state)

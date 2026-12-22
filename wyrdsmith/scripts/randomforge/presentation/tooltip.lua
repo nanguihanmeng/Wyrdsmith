@@ -253,21 +253,33 @@ function M.HistoryLines(prefab, q, s, code, history, status, inactive)
             percent(wreath.sanity),
             percent(wreath.elixir)
         )
-        local abigail = string.format(
-            text_for("阿比盖尔：生命 +%s · 普攻 +%s", "Abigail: Health +%s · Attack +%s"),
-            percent(wreath.health),
-            percent(wreath.damage)
+        lines[#lines + 1] =
+            string.format(text_for("阿比盖尔：生命 +%s", "Abigail: Health +%s"), percent(wreath.health))
+        lines[#lines + 1] = string.format(
+            text_for("暗影亲和：普攻 +%s", "Shadow affinity: Attack +%s"),
+            percent(wreath.shadow_damage)
         )
-        if wreath.planar > 0 then
-            abigail = abigail
-                .. string.format(text_for(" · 位面防御 +%d", " · Planar Defense +%d"), wreath.planar)
-        end
-        lines[#lines + 1] = abigail
+        lines[#lines + 1] = string.format(
+            text_for(
+                "月亮亲和：位面伤害 +%d · 位面防御 +%d",
+                "Lunar affinity: Planar Damage +%d · Planar Defense +%d"
+            ),
+            wreath.lunar_damage,
+            wreath.lunar_defense
+        )
+        lines[#lines + 1] = string.format(
+            text_for(
+                "月亮印记：易伤 +%s · 队伍位伤 +%s",
+                "Lunar mark: Vulnerability +%s · Team planar +%s"
+            ),
+            percent(wreath.lunar_vulnerability),
+            string.format("%g", wreath.lunar_team_planar)
+        )
     end
     if wreath then
         local reduction = WreathRules.DamageReduction(q, s)
         if reduction > 0 then
-            lines[#lines + 1] = text_for("阿比盖尔减伤 ", "Abigail Damage Reduction ")
+            lines[#lines + 1] = text_for("暗影亲和减伤 ", "Shadow Affinity Damage Reduction ")
                 .. M.FormatPercent(reduction)
         end
     end

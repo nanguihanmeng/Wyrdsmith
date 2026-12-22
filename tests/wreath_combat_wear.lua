@@ -3,6 +3,7 @@ package.path = "wyrdsmith/scripts/?.lua;" .. package.path
 local Wreath = require("randomforge/equipment/wraith_wreath")
 
 EQUIPSLOTS = { HEAD = "head" }
+TUNING = { TOTAL_DAY_TIME = 480 }
 local now = 0
 function GetTime()
     return now
@@ -19,7 +20,17 @@ local function near(value, expected)
 end
 
 local function setup(quality)
-    local item = { components = {}, equipped = true, ListenForEvent = noop }
+    local item = {
+        components = {},
+        equipped = true,
+        ListenForEvent = noop,
+        RemoveEventCallback = noop,
+        HasTag = function()
+            return false
+        end,
+        AddTag = noop,
+        RemoveTag = noop,
+    }
     local armor = { multiplier = 1 }
     armor.conditionlossmultipliers = {
         Get = function()
@@ -59,7 +70,19 @@ local function setup(quality)
         assert(self.components[name] ~= nil)
         self.components[name] = nil
     end
-    item.components.perishable = { SetPercent = noop }
+    item.components.perishable = {
+        perishtime = 4800,
+        percent = 1,
+        GetPercent = function(self)
+            return self.percent
+        end,
+        SetPercent = function(self, percent)
+            self.percent = percent
+        end,
+        SetNewMaxPerishTime = function(self, t)
+            self.perishtime = t
+        end,
+    }
     item.components.equippable = {
         dapperness = 1,
         IsEquipped = function()
@@ -93,49 +116,49 @@ end
 
 local item, armor, inventory = setup(2)
 armor:TakeDamage(50)
-near(armor.condition, 107.5)
+near(armor.condition, 265)
 now = 1.5
 armor:TakeDamage(10)
-near(armor.condition, 97.5)
+near(armor.condition, 255)
 now = 2
 local incoming, special = inventory:ApplyDamage(10, "special")
 assert(incoming == 7 and special == "special")
-near(armor.condition, 87.5)
+near(armor.condition, 245)
 now = 7
 inventory:ApplyDamage(10)
-near(armor.condition, 85.5)
+near(armor.condition, 243)
 now = 11
 armor:TakeDamage(10)
 now = 13
 inventory:ApplyDamage(50)
-near(armor.condition, 36.125)
+near(armor.condition, 183)
 
 item, armor, inventory = setup(1)
 armor.multiplier = 0
 inventory:ApplyDamage(10)
-near(armor.condition, 157.5)
+near(armor.condition, 315)
 armor.multiplier = 2
 now = 1
 inventory:ApplyDamage(10)
-near(armor.condition, 137.5)
+near(armor.condition, 295)
 now = 4
 inventory:ApplyDamage(0)
 now = 7
 inventory:ApplyDamage(100)
-near(armor.condition, 98.125)
+near(armor.condition, 216.25)
 now = 8
 inventory:ApplyDamage(1000)
-near(armor.condition, 58.75)
+near(armor.condition, 137.5)
 
 item, armor, inventory = setup(2)
 inventory.fail = true
 assert(not pcall(inventory.ApplyDamage, inventory, 10))
 armor:TakeDamage(10)
-near(armor.condition, 137.5)
+near(armor.condition, 295)
 item.equipped = false
 inventory.fail = false
 inventory:ApplyDamage(50)
-near(armor.condition, 137.5)
+near(armor.condition, 295)
 
 item, armor, inventory = setup(2)
 item.components.perishable.SetPercent = function(self)
@@ -143,7 +166,7 @@ item.components.perishable.SetPercent = function(self)
     armor:TakeDamage(10)
 end
 inventory:ApplyDamage(10)
-near(armor.condition, 137.5)
+near(armor.condition, 295)
 
 item, armor, inventory = setup(2)
 item.components.perishable.SetPercent = function(self)
@@ -151,7 +174,7 @@ item.components.perishable.SetPercent = function(self)
     inventory:ApplyDamage(10)
 end
 inventory:ApplyDamage(10)
-near(armor.condition, 145.5)
+near(armor.condition, 303)
 
 for _, quality in ipairs({ 1, 2, 8 }) do
     item = setup(quality)
@@ -171,6 +194,6 @@ end
 item, armor, inventory = setup()
 assert(item.components.waterproofer == nil and item.components.insulator == nil)
 inventory:ApplyDamage(50)
-near(armor.condition, 107.5)
+near(armor.condition, 265)
 
 print("Wreath combat wear passed.")
