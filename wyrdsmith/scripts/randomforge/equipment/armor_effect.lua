@@ -6,7 +6,7 @@ function M.BaseAbsorption(identity)
         return nil
     end
     local effect = identity._armor_effect
-    return (effect and effect.original or armor.GetAbsorption)(armor)
+    return (effect and effect.component == armor and effect.original or armor.GetAbsorption)(armor)
 end
 
 function M.Remove(identity)
@@ -15,21 +15,28 @@ function M.Remove(identity)
         return
     end
     effect.factor = 1
-    local armor = identity.inst.components.armor
-    if armor ~= nil and armor.GetAbsorption == effect.wrapper then
+    local armor = effect.component
+    if armor.GetAbsorption == effect.wrapper then
         armor.GetAbsorption = effect.original
+        identity._armor_effect = nil
+    elseif armor ~= identity.inst.components.armor then
+        -- A later wrapper may still call this closure, so leave it neutral.
         identity._armor_effect = nil
     end
 end
 
 function M.Apply(identity, factor)
     local armor = identity.inst.components.armor
+    local effect = identity._armor_effect
+    if effect ~= nil and effect.component ~= armor then
+        M.Remove(identity)
+        effect = nil
+    end
     if armor == nil or type(armor.GetAbsorption) ~= "function" then
         return false
     end
-    local effect = identity._armor_effect
     if effect == nil then
-        effect = { original = armor.GetAbsorption, factor = factor }
+        effect = { component = armor, original = armor.GetAbsorption, factor = factor }
         effect.wrapper = function(component, ...)
             local absorption, extra = effect.original(component, ...)
             -- Preserve native tag filtering and mechanisms outside ordinary

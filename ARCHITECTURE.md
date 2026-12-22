@@ -64,6 +64,8 @@
 
 花冠只在 `Inventory:ApplyDamage` 到 `Armor:TakeDamage` 的对应调用上使用战斗减耗。同步回调内的额外非战斗磨损独立结算。护罩管理触发、理智计费和卸下清理。原版道具和其他模组预先安装的护甲组件由其自身负责。[花冠挡伤](wyrdsmith/scripts/randomforge/equipment/wraith_wreath.lua) · [护罩](wyrdsmith/scripts/randomforge/equipment/wreath_shield.lua)
 
+读档时，如果花冠已挂载外部护甲，锻造身份会暂时隔离，锻造效果暂停。原身份记录随存档保留。在可接入的环境重新加载后，合法记录会恢复锻造效果。卸下本模组创建的护甲后重新接入时，吸收倍率随新的护甲组件重新安装。[身份接入](wyrdsmith/scripts/components/rf_identity.lua) · [吸收倍率](wyrdsmith/scripts/randomforge/equipment/armor_effect.lua)
+
 护罩激活时，怪物命中按基础磨损的 5% 结算，优先于五秒内后续命中的 20% 减耗；护罩外仍适用五秒内的 20%。每次命中最高消耗最大耐久的 25%，理智按原版未缩减磨损计费。基础保鲜为 30 天，并随共享耐久上限同比例增长。
 
 月亮印记持续 2 秒。同档印记刷新，较强印记替换，较弱印记不延长原印记。易伤乘在所有来源的普通伤害上。额外位伤走原版独立的位面通道，对存活玩家和满足玩家归属判定的随从生效。

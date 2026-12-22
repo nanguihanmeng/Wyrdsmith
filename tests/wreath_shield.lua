@@ -2,6 +2,8 @@ package.path = "wyrdsmith/scripts/?.lua;" .. package.path
 
 local Wreath = require("randomforge/equipment/wraith_wreath")
 local Rules = require("randomforge/equipment/quality_rules")
+local ArmorEffect = require("randomforge/equipment/armor_effect")
+local ArmorRules = require("randomforge/equipment/armor_rules")
 local Durability = require("randomforge/equipment/durability")
 local WreathRules = require("randomforge/equipment/wreath_rules")
 local Recipe = require("randomforge/crafting/wreath_recipe")
@@ -357,6 +359,34 @@ assert(item.components.perishable == external_perish and external_perish.perisht
 assert(item.components.inventoryitem == external_inventoryitem and external_equippable.dapperness == 7)
 assert(Durability.SharedPerishable(item) == external_perish)
 assert(Wreath.Remove(item) == nil)
+
+local first_armor = {
+    GetAbsorption = function()
+        return 0.6
+    end,
+}
+local absorb_identity = { inst = { components = { armor = first_armor } } }
+assert(ArmorEffect.Apply(absorb_identity, 2))
+assert(first_armor:GetAbsorption() == ArmorRules.Resolve(0.6, 2))
+local first_wrapper = first_armor.GetAbsorption
+local function outer_wrapper(self)
+    return first_wrapper(self)
+end
+first_armor.GetAbsorption = outer_wrapper
+local function native_absorption()
+    return 0.25, "native result"
+end
+local next_armor = { GetAbsorption = native_absorption }
+absorb_identity.inst.components.armor = next_armor
+assert(ArmorEffect.BaseAbsorption(absorb_identity) == 0.25)
+assert(ArmorEffect.Apply(absorb_identity, 2))
+local converted, native_result = next_armor:GetAbsorption()
+assert(converted == ArmorRules.Resolve(0.25, 2) and native_result == "native result")
+assert(first_armor.GetAbsorption == outer_wrapper and first_armor:GetAbsorption() == 0.6)
+assert(ArmorEffect.BaseAbsorption(absorb_identity) == 0.25)
+ArmorEffect.Remove(absorb_identity)
+ArmorEffect.Remove(absorb_identity)
+assert(next_armor.GetAbsorption == native_absorption)
 
 local missing_item = entity()
 missing_item.prefab = WreathRules.prefab
