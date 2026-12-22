@@ -12,6 +12,7 @@ local Tooltip = require("randomforge/presentation/tooltip")
 local Refine = require("randomforge/refinement/slot_rules")
 local Reforge = require("randomforge/refinement/reforge")
 local Ledger = require("randomforge/presentation/ledger_client")
+local OreInfo = require("randomforge/presentation/ore_info")
 
 local M = {}
 
@@ -265,6 +266,11 @@ function M.InstallTile(tile)
         if type(native) ~= "string" then
             native = ""
         end
+        if valid(self.item) and OreInfo.IsOre(self.item.prefab) then
+            self._rf_ore_expanded = expanded_now()
+            local info = self._rf_ore_expanded and OreInfo.Describe(self.item.prefab)
+            return info and insert_block(native, info) or native
+        end
         local block = build_block(self)
         if block == nil then
             return native
@@ -318,6 +324,12 @@ end
 -- per-frame RPC storm while a snapshot is still in flight.
 function M.RefreshTile(tile)
     if tile == nil or not tile._rf_native_tile or not tile.focus then
+        return
+    end
+    if valid(tile.item) and OreInfo.IsOre(tile.item.prefab) then
+        if tile._rf_ore_expanded ~= expanded_now() then
+            pcall(tile.UpdateTooltip, tile)
+        end
         return
     end
     local q, s, code = read_state(tile.item)
@@ -456,12 +468,22 @@ local function update_ground(hoverer)
         return
     end
 
-    local item = ground_target(owner)
     local block, q
-    if item ~= nil then
-        block, q = M.FormatItem(item)
-        if block == "" then
-            block = nil
+    local item
+    local inp = input()
+    if expanded_now() and inp ~= nil and inp:GetHUDEntityUnderMouse() == nil then
+        local ore = inp:GetWorldEntityUnderMouse()
+        if valid(ore) and OreInfo.IsOre(ore.prefab) then
+            block = OreInfo.Describe(ore.prefab)
+        end
+    end
+    if block == nil then
+        item = ground_target(owner)
+        if item ~= nil then
+            block, q = M.FormatItem(item)
+            if block == "" then
+                block = nil
+            end
         end
     end
     if block == nil then
@@ -484,7 +506,7 @@ local function update_ground(hoverer)
     -- Quality colour belongs to the native text object; the font, scale,
     -- following and secondary action line remain native.
     local quality = Rules.qualities[q]
-    local wet = type(item.GetIsWet) == "function" and item:GetIsWet()
+    local wet = item ~= nil and type(item.GetIsWet) == "function" and item:GetIsWet()
     if not wet and quality ~= nil and type(text.SetColour) == "function" then
         pcall(text.SetColour, text, unpack(quality.color))
     end

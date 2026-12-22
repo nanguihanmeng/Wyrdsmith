@@ -32,6 +32,8 @@ jobs:
           lua5.1 tests/borrowed_time_sources.lua
           lua5.1 tests/wreath_shield.lua
           lua5.1 tests/wreath_lunar_mark.lua
+          lua5.1 tests/ore_name_wave.lua
+          lua5.1 tests/meteor_refine_screen.lua
       - name: Check formatting with StyLua 2.6.0
         run: |
           cargo install stylua --locked --version 2.6.0

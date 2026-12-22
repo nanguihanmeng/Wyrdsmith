@@ -324,6 +324,7 @@ if not G.TheNet:IsDedicated() then
     end
     local NativeHover = G.require("randomforge/presentation/native_hover")
     local ControllerInfo = G.require("randomforge/presentation/controller_info")
+    local OreNameWave = G.require("randomforge/presentation/ore_name_wave")
     local LedgerClient = G.require("randomforge/presentation/ledger_client")
     Assets[#Assets + 1] = Asset("ATLAS", LedgerBook.atlas)
     Assets[#Assets + 1] = Asset("IMAGE", "images/rf_forge_ledger_ui.tex")
@@ -339,6 +340,8 @@ if not G.TheNet:IsDedicated() then
         LedgerClient.InstallTile(tile)
     end)
     AddClassPostConstruct("widgets/hoverer", function(hoverer)
+        -- The overlay reads the tooltip after NativeHover adds the detail lines.
         NativeHover.InstallHoverer(hoverer)
+        OreNameWave.Install(hoverer)
     end)
 end

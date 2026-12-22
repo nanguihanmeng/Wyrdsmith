@@ -1,6 +1,7 @@
 local Hover = require("randomforge/presentation/native_hover")
 local Ledger = require("randomforge/presentation/ledger_client")
 local Rules = require("randomforge/equipment/quality_rules")
+local OreInfo = require("randomforge/presentation/ore_info")
 local TextFor = require("randomforge/language").Text
 
 local M = {}
@@ -13,6 +14,12 @@ local function describe(item)
     if item == nil or (type(item.IsValid) == "function" and not item:IsValid()) then
         return nil
     end
+    if OreInfo.IsOre(item.prefab) then
+        if not Hover.Expanded() then
+            return nil, nil, true
+        end
+        return OreInfo.Describe(item.prefab), nil, true
+    end
     local block, quality, _, _, _, expanded = Hover.FormatItem(item, true)
     if block == nil or block == "" then
         return nil
@@ -21,7 +28,8 @@ local function describe(item)
         local button = TheInput:GetLocalizedControl(TheInput:GetControllerID(), CONTROL_CAM_AND_INV_MODIFIER)
         block = block .. "\n" .. TextFor("按住%s查看详情", "Hold %s for details"):format(button)
     end
-    return block, Rules.qualities[quality].color
+    local quality_rule = Rules.qualities[quality]
+    return block, quality_rule ~= nil and quality_rule.color or nil, false
 end
 
 function M.InstallInventory(bar)
@@ -35,10 +43,10 @@ function M.InstallInventory(bar)
             focused_item = nil
             return native
         end
-        local block
-        block, colour = describe(item)
+        local block, is_ore
+        block, colour, is_ore = describe(item)
         if block ~= nil then
-            local rank = Ledger.ControllerRankLine(item, focused_item ~= item)
+            local rank = not is_ore and Ledger.ControllerRankLine(item, focused_item ~= item) or nil
             focused_item = item
             return native .. "\n" .. block .. (rank ~= nil and "\n" .. rank or "")
         end
