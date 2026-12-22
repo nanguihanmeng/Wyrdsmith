@@ -24,6 +24,7 @@ jobs:
           lua5.1 tests/ledger_screen.lua
           lua5.1 tests/ledger_transport.lua
           lua5.1 tests/ledger_hover.lua
+          lua5.1 tests/controller_info.lua
           lua5.1 tests/meteor_survey_map.lua
           lua5.1 tests/reforge_mending.lua
           lua5.1 tests/wreath_combat_wear.lua

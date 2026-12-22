@@ -1,0 +1,85 @@
+local Hover = require("randomforge/presentation/native_hover")
+local Ledger = require("randomforge/presentation/ledger_client")
+local Rules = require("randomforge/equipment/quality_rules")
+local TextFor = require("randomforge/language").Text
+
+local M = {}
+
+local function is_wet(item)
+    return item ~= nil and type(item.GetIsWet) == "function" and item:GetIsWet()
+end
+
+local function describe(item)
+    if item == nil or (type(item.IsValid) == "function" and not item:IsValid()) then
+        return nil
+    end
+    local block, quality, _, _, _, expanded = Hover.FormatItem(item, true)
+    if block == nil or block == "" then
+        return nil
+    end
+    if not expanded then
+        local button = TheInput:GetLocalizedControl(TheInput:GetControllerID(), CONTROL_CAM_AND_INV_MODIFIER)
+        block = block .. "\n" .. TextFor("按住%s查看详情", "Hold %s for details"):format(button)
+    end
+    return block, Rules.qualities[quality].color
+end
+
+function M.InstallInventory(bar)
+    local description = bar.GetDescriptionString
+    local set_colour = bar.SetTooltipColour
+    local colour, focused_item
+    bar.GetDescriptionString = function(self, item)
+        colour = nil
+        local native = description(self, item)
+        if not TheInput:ControllerAttached() or not (self.open or self.actionstring.shown) then
+            focused_item = nil
+            return native
+        end
+        local block
+        block, colour = describe(item)
+        if block ~= nil then
+            local rank = Ledger.ControllerRankLine(item, focused_item ~= item)
+            focused_item = item
+            return native .. "\n" .. block .. (rank ~= nil and "\n" .. rank or "")
+        end
+        focused_item = nil
+        return native
+    end
+    bar.SetTooltipColour = function(self, ...)
+        if colour ~= nil and TheInput:ControllerAttached() and not is_wet(focused_item) then
+            return set_colour(self, unpack(colour))
+        end
+        return set_colour(self, ...)
+    end
+end
+
+function M.InstallControls(controls)
+    local highlight = controls.HighlightActionItem
+    controls.HighlightActionItem = function(self, index, on_target)
+        local colour, target
+        local highlight_index = index
+        if index ~= nil and TheInput:ControllerAttached() then
+            target = self.owner.components.playercontroller.controller_target
+            local block
+            if target ~= nil then
+                block, colour = describe(target)
+            end
+            if block ~= nil then
+                local item_index = index
+                local hint = on_target and self.playeractionhint or self.groundactionhint
+                local lines = string.split(hint.text:GetString(), "\n")
+                -- The native highlight separates the item name from the other lines.
+                item_index = math.max(1, math.min(item_index, #lines))
+                highlight_index = item_index
+                table.insert(lines, item_index + 1, block)
+                hint.text:SetString(table.concat(lines, "\n"))
+            end
+        end
+        highlight(self, highlight_index, on_target)
+        if colour ~= nil and not is_wet(target) then
+            self.playeractionhint_itemhighlight.text:SetColour(unpack(colour))
+        end
+    end
+end
+
+return M

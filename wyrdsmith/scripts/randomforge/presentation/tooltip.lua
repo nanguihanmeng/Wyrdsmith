@@ -358,7 +358,7 @@ end
 -- values is the DisplayState sample: { flags, damage, absorption, planar }.
 -- Only flagged, finite values are printed; a missing getter omits the line
 -- instead of fabricating 0 or a dash.
-function M.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge)
+function M.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge, controller)
     if item == nil or not valid_quality(q, s) then
         return ""
     end
@@ -371,10 +371,16 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
         local lines = {
             quality_line(q, s),
             text_for("原装备 ", "Original Gear ") .. name,
-            text_for("炼金引擎旁右键物品栏玉佩", "Right-click the remnant near an Alchemy Engine"),
-            text_for("或拿起玉佩左键点击引擎", "Or hold it and left-click the Engine"),
-            Reforge.CostText(reforges),
         }
+        if controller then
+            lines[#lines + 1] =
+                text_for("靠近炼金引擎后选择「复铸」", "Select Reforge near an Alchemy Engine")
+        else
+            lines[#lines + 1] =
+                text_for("炼金引擎旁右键物品栏玉佩", "Right-click the remnant near an Alchemy Engine")
+            lines[#lines + 1] = text_for("或拿起玉佩左键点击引擎", "Or hold it and left-click the Engine")
+        end
+        lines[#lines + 1] = Reforge.CostText(reforges)
         if expanded then
             lines[#lines + 1] = reforge_line(prefab, reforges or 0, false)
         end
@@ -444,8 +450,8 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
             lines[#lines + 1] = reforge_line(item.prefab, reforges, true)
         end
         if can_reforge then
-            lines[#lines + 1] =
-                text_for("拿起装备左键点击炼金引擎", "Hold the item and left-click the Alchemy Engine")
+            lines[#lines + 1] = controller and text_for("复铸地点 · 炼金引擎", "Reforge at an Alchemy Engine")
+                or text_for("拿起装备左键点击炼金引擎", "Hold the item and left-click the Alchemy Engine")
             lines[#lines + 1] = Reforge.CostText(reforges)
         end
         for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status, empty_lighter)) do
