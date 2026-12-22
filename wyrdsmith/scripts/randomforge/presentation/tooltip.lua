@@ -105,10 +105,11 @@ function M.Feature(q, prefab, code)
         local fuel = M.FormatNumber(economy * 100, 1) .. "%"
         return string.format(
             text_for(
-                "借来的时间\n攻击燃料消耗减少 %s\n濒危时最多暂缓 %g 年老化 · %g 秒",
-                "Borrowed Time\nAttack Fuel Saved %s\nWhen in peril, defer up to %g years of aging for %g s"
+                "借来的时间\n攻击燃料消耗减少 %s\n老年手持有燃料的警钟，敌方直击预计达 %g 岁时触发\n最多暂缓 %g 年老化 · %g 秒",
+                "Borrowed Time\nAttack Fuel Saved %s\nWield while old and fueled. Enemy hits reaching age %g trigger it\nDefer up to %g years of aging for %g s"
             ),
             fuel,
+            BorrowedTimeRules.trigger_age,
             BorrowedTimeRules.capacity[q],
             BorrowedTimeRules.window[q]
         )
