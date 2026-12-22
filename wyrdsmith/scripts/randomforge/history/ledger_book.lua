@@ -1,6 +1,7 @@
 local Rules = require("randomforge/equipment/quality_rules")
 local Language = require("randomforge/language")
 local Transport = require("randomforge/history/ledger_transport")
+local StarterLedger = require("randomforge/history/starter_ledger")
 
 local M = {
     prefab = "rf_forge_ledger",
@@ -47,6 +48,9 @@ function M.Register(api, workshop)
         { "TOOLS" }
     )
     local open = Transport.Install(api, catalog)
+    api.AddPrefabPostInit("world", function(world)
+        StarterLedger(world, M.prefab)
+    end)
     local action = api.AddAction("RF_OPEN_FORGE_LEDGER", Language.Text("翻阅", "Browse"), function(act)
         return open(act.doer, act.invobject)
     end)
