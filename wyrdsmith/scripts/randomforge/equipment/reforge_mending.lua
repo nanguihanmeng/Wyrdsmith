@@ -36,10 +36,10 @@ local function stop(state)
     end
 end
 
-local function stop_owner(state)
-    if state.owner ~= nil and state.on_owner_state ~= nil and state.owner:IsValid() then
+local function stop_owner(item, state)
+    if item:IsValid() and state.owner ~= nil and state.on_owner_state ~= nil and state.owner:IsValid() then
         for _, event in ipairs(owner_state_events) do
-            state.owner:RemoveEventCallback(event, state.on_owner_state)
+            item:RemoveEventCallback(event, state.on_owner_state, state.owner)
         end
     end
     state.owner = nil
@@ -66,11 +66,13 @@ local function sync_owner(identity, state)
         return owner
     end
 
-    stop_owner(state)
+    local item = identity.inst
+    stop_owner(item, state)
     state.owner = owner
     if owner ~= nil and owner:HasTag("player") then
         for _, event in ipairs(owner_state_events) do
-            owner:ListenForEvent(event, state.on_owner_state)
+            -- Let native entity removal detach the item's subscriptions.
+            item:ListenForEvent(event, state.on_owner_state, owner)
         end
     end
     return owner
@@ -122,7 +124,7 @@ function M.Remove(identity)
                 item:RemoveEventCallback(event, state.on_owner_change)
             end
         end
-        stop_owner(state)
+        stop_owner(item, state)
         stop(state)
         identity._reforge_mending = nil
     end
@@ -145,7 +147,7 @@ function M.Apply(identity, capped, wear)
         state = { component = component, kind = kind, event = event, perish = wear and wear.perish }
         state.on_wear = function()
             if not component_is_mounted(identity, state) or identity._durability_loading then
-                stop_owner(state)
+                stop_owner(item, state)
                 stop(state)
                 return
             end
