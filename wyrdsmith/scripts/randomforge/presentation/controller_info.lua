@@ -32,12 +32,41 @@ local function describe(item)
     return block, quality_rule ~= nil and quality_rule.color or nil, false
 end
 
+local function fit_inventory_hint(bar, destination)
+    local hint = bar.actionstring
+    local shift = destination ~= nil and (destination.x - hint:GetPosition().x) * hint.parent:GetScale().x or 0
+    local lines = { bar.actionstringtitle, bar.actionstringbody }
+    local left, right = math.huge, -math.huge
+    for _, text in ipairs(lines) do
+        local width = text:GetRegionSize() * text:GetScale().x
+        local center = text:GetWorldPosition().x + shift
+        left = math.min(left, center - width / 2)
+        right = math.max(right, center + width / 2)
+    end
+    local screen_width = TheSim:GetScreenSize()
+    -- Leave room for the side HUD when the native tooltip grows beyond its slot.
+    local margin = screen_width * 0.05
+    local min_shift, max_shift = margin - left, screen_width - margin - right
+    local correction = math.max(min_shift, math.min(max_shift, 0))
+    if min_shift > max_shift then
+        correction = (min_shift + max_shift) / 2
+    end
+    if correction ~= 0 then
+        local offset = correction / hint:GetScale().x
+        for _, text in ipairs(lines) do
+            local position = text:GetPosition()
+            text:SetPosition(position.x + offset, position.y, position.z)
+        end
+    end
+end
+
 function M.InstallInventory(bar)
     local description = bar.GetDescriptionString
     local set_colour = bar.SetTooltipColour
-    local colour, focused_item
+    local colour, focused_item, has_details
     bar.GetDescriptionString = function(self, item)
         colour = nil
+        has_details = false
         local native = description(self, item)
         if not TheInput:ControllerAttached() or not (self.open or self.actionstring.shown) then
             focused_item = nil
@@ -46,6 +75,7 @@ function M.InstallInventory(bar)
         local block, is_ore
         block, colour, is_ore = describe(item)
         if block ~= nil then
+            has_details = true
             local rank = not is_ore and Ledger.ControllerRankLine(item, focused_item ~= item) or nil
             focused_item = item
             return native .. "\n" .. block .. (rank ~= nil and "\n" .. rank or "")
@@ -58,6 +88,22 @@ function M.InstallInventory(bar)
             return set_colour(self, unpack(colour))
         end
         return set_colour(self, ...)
+    end
+    local hint = bar.actionstring
+    local move_to, update_cursor_text = hint.MoveTo, bar.UpdateCursorText
+    local destination
+    hint.MoveTo = function(self, start, target, ...)
+        destination = target
+        return move_to(self, start, target, ...)
+    end
+    bar.UpdateCursorText = function(self, ...)
+        destination = nil
+        has_details = false
+        local result = update_cursor_text(self, ...)
+        if has_details and hint.shown then
+            fit_inventory_hint(self, destination)
+        end
+        return result
     end
 end
 
