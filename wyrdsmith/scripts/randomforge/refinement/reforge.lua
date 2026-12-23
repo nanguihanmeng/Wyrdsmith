@@ -3,7 +3,6 @@ local History = require("randomforge/history/history_data")
 local BossHistory = require("randomforge/history/boss_history")
 local Durability = require("randomforge/equipment/durability")
 local Language = require("randomforge/language")
-local WreathRules = require("randomforge/equipment/wreath_rules")
 local Equipment = require("randomforge/refinement/reforge_equipment")
 local IdentityState = require("randomforge/equipment/identity_state")
 
@@ -130,7 +129,7 @@ function M.Install(inst)
         end
         return
     end
-    if inst.prefab == WreathRules.prefab or inst.prefab == "hambat" then
+    if Durability.UsesSharedPerish(inst.prefab) or inst.prefab == "hambat" then
         local perish = inst.components.perishable
         local previous = perish.Perish
         perish.Perish = function(self, ...)

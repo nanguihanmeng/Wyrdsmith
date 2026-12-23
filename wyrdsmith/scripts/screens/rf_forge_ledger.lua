@@ -7,6 +7,8 @@ local Templates = require("widgets/redux/templates")
 local Language = require("randomforge/language")
 local Rules = require("randomforge/equipment/quality_rules")
 local NewBadge = require("widgets/rf_ledger_new")
+local LinkFocus = require("randomforge/presentation/controller_focus")
+local Paging = require("randomforge/presentation/controller_paging")
 
 local atlas = "images/rf_forge_ledger_ui.xml"
 local text_for = Language.Text
@@ -192,25 +194,23 @@ function LedgerScreen:RefreshCatalog()
         tab:SetTextures(atlas, self.category == category and "tab_active.tex" or "tab.tex", "tab_active.tex")
     end
     local focus = self.tiles[1]
+    local buttons = { self.close, self.tabs.weapon, self.tabs.fixed_armor }
     for index, tile in ipairs(self.tiles) do
         local slot = visible[(self.page - 1) * slots_per_page + index]
         tile.entry = slot
         if slot then
-            tile:SetTooltip(name(slot.prefab))
+            tile:SetHoverText(name(slot.prefab))
             show_icon(tile.icon, slot.prefab, 53)
             tile:Show()
+            buttons[#buttons + 1] = tile
             if self.selection and slot.prefab == self.selection.prefab then
                 focus = tile
             end
         else
             tile:Hide()
         end
-        tile:SetFocusChangeDir(MOVE_LEFT, index == 1 and self.previous or self.tiles[index - 1])
-        tile:SetFocusChangeDir(MOVE_RIGHT, index == 24 and self.tabs.weapon or self.tiles[index + 1])
-        tile:SetFocusChangeDir(MOVE_UP, self.tiles[index - 3] or self.close)
-        tile:SetFocusChangeDir(MOVE_DOWN, self.tiles[index + 3] or self.next)
     end
-    self.default_focus = self.tiles[1].entry and focus or self.close
+    LinkFocus(self, self.tiles[1].entry and focus or self.close, buttons)
     self.default_focus:SetFocus()
     self:RefreshBadges()
 end
@@ -232,11 +232,9 @@ function LedgerScreen:OpenBoard(entry)
     self.ranking:Show()
     self.title:SetString(name(entry.prefab))
     show_icon(self.equipment_icon, entry.prefab, 45)
-    self.back:SetFocus()
-    self.back:SetFocusChangeDir(MOVE_RIGHT, entry.kind == "hybrid" and self.damage or self.close)
-    self.damage:SetFocusChangeDir(MOVE_RIGHT, self.defense)
-    self.defense:SetFocusChangeDir(MOVE_LEFT, self.damage)
     self:RefreshBoard()
+    LinkFocus(self, self.back, { self.back, self.damage, self.defense, self.close })
+    self.back:SetFocus()
 end
 
 function LedgerScreen:RefreshBoard()
@@ -348,8 +346,18 @@ function LedgerScreen:Close()
     TheFrontEnd:PopScreen(self)
 end
 
+function LedgerScreen:GetHelpText()
+    if self.catalog.shown then
+        return Paging.HelpText(self.previous, self.next)
+    end
+    return Paging.HelpText()
+end
+
 function LedgerScreen:OnControl(control, down)
     if LedgerScreen._base.OnControl(self, control, down) then
+        return true
+    end
+    if self.catalog.shown and Paging.OnControl(control, down, self.previous, self.next) then
         return true
     end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then

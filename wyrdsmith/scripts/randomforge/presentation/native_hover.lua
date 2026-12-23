@@ -1,7 +1,7 @@
 -- D82 thin native adapter.
 --
 -- There is deliberately no card, no position math and no follow handler here.
--- Inventory/container/controller tooltips use ItemTile's own tooltip string;
+-- Mouse inventory and container tooltips use ItemTile's own tooltip string;
 -- ground tooltips use the native Hoverer OnUpdate hook.  The native font,
 -- quality colour, scale, mouse following and action hint stay untouched.
 local Rules = require("randomforge/equipment/quality_rules")
@@ -12,6 +12,8 @@ local Tooltip = require("randomforge/presentation/tooltip")
 local Refine = require("randomforge/refinement/slot_rules")
 local Reforge = require("randomforge/refinement/reforge")
 local Ledger = require("randomforge/presentation/ledger_client")
+local OreInfo = require("randomforge/presentation/ore_info")
+local WreathRules = require("randomforge/equipment/wreath_rules")
 
 local M = {}
 
@@ -55,10 +57,7 @@ local function expanded_now(inp)
         return false
     end
     if controller_attached(inp) then
-        return type(inp.IsControlPressed) == "function"
-                and CONTROL_FORCE_INSPECT ~= nil
-                and inp:IsControlPressed(CONTROL_FORCE_INSPECT)
-            or false
+        return type(inp.IsControlPressed) == "function" and inp:IsControlPressed(CONTROL_CAM_AND_INV_MODIFIER) or false
     end
     return shift_down(inp)
 end
@@ -106,7 +105,30 @@ local function history_payload(item, expanded)
     end
 end
 
-local function signature(item, q, s, values, expanded, code)
+local function wreath_context(item)
+    if item.prefab ~= WreathRules.prefab then
+        return nil
+    end
+    local player = ThePlayer
+    local inventory = player and player.replica and player.replica.inventory
+    if
+        inventory == nil
+        or player.prefab ~= "wendy"
+        or player:HasTag("playerghost")
+        or inventory:GetEquippedItem(EQUIPSLOTS.HEAD) ~= item
+    then
+        return nil
+    end
+    -- Wendy's native skill tree mirrors these tags to Abigail.
+    local shadow = player:HasTag("player_shadow_aligned")
+    local lunar = player:HasTag("player_lunar_aligned")
+    if shadow ~= lunar then
+        return shadow and "shadow" or "lunar"
+    end
+    return "wendy"
+end
+
+local function signature(item, q, s, values, expanded, code, context)
     local flags = values and values.flags or 0
     return table.concat({
         tostring(item),
@@ -117,6 +139,7 @@ local function signature(item, q, s, values, expanded, code)
         tostring(values and values.damage),
         tostring(values and values.absorption),
         tostring(values and values.planar),
+        context or "",
         expanded and "1" or "0",
     }, "|")
 end
@@ -187,7 +210,7 @@ end
 -- Single formatter for both native entry points.  It samples identity,
 -- display values and history once and returns the formatted block plus the
 -- inputs the tile path needs for its signature.
-local function format_item(item)
+function M.FormatItem(item, controller)
     local q, s, code = read_state(item)
     if q == nil then
         return nil
@@ -200,7 +223,9 @@ local function format_item(item)
         history, status, reforges = read_history(item)
     end
     local can_reforge = expanded and Reforge.CanOffer(item)
-    local block = Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge)
+    local context = expanded and wreath_context(item) or nil
+    local block =
+        Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge, controller, context)
     local show_effects = expanded and not (item.prefab == "lighter" and item:HasTag("fueldepleted"))
     local count = State.ReadRefineSlots ~= nil and State.ReadRefineSlots(item) or 1
     for slot = 1, count do
@@ -213,7 +238,7 @@ local function format_item(item)
             end
         end
     end
-    return block, q, s, code, values, expanded
+    return block, q, s, code, values, expanded, context
 end
 
 local function build_block(tile)
@@ -222,12 +247,12 @@ local function build_block(tile)
         return nil
     end
 
-    local block, q, s, code, values, expanded = format_item(tile.item)
+    local block, q, s, code, values, expanded, context = M.FormatItem(tile.item)
     if q == nil then
         tile._rf_native_sig = nil
         return nil
     end
-    tile._rf_native_sig = signature(tile.item, q, s, values, expanded, code)
+    tile._rf_native_sig = signature(tile.item, q, s, values, expanded, code, context)
     tile._rf_native_history = history_payload(tile.item, expanded)
     local rank = Ledger.RankLine(tile.item)
     if rank ~= nil then
@@ -254,8 +279,7 @@ end
 
 -- The native ItemTile:UpdateTooltip already calls GetDescriptionString and
 -- stores the result with SetTooltip.  Wrapping only GetDescriptionString
--- therefore covers both the direct controller/container callers and the
--- HUD tooltip path with one text assembly.
+-- therefore keeps the mouse HUD tooltip path in one place.
 function M.InstallTile(tile)
     if tile == nil or tile._rf_native_tile then
         return
@@ -268,6 +292,11 @@ function M.InstallTile(tile)
         local native = describe ~= nil and describe(self, ...) or ""
         if type(native) ~= "string" then
             native = ""
+        end
+        if valid(self.item) and OreInfo.IsOre(self.item.prefab) then
+            self._rf_ore_expanded = expanded_now()
+            local info = self._rf_ore_expanded and OreInfo.Describe(self.item.prefab)
+            return info and insert_block(native, info) or native
         end
         local block = build_block(self)
         if block == nil then
@@ -324,6 +353,12 @@ function M.RefreshTile(tile)
     if tile == nil or not tile._rf_native_tile or not tile.focus then
         return
     end
+    if valid(tile.item) and OreInfo.IsOre(tile.item.prefab) then
+        if tile._rf_ore_expanded ~= expanded_now() then
+            pcall(tile.UpdateTooltip, tile)
+        end
+        return
+    end
     local q, s, code = read_state(tile.item)
     if q == nil then
         if tile._rf_native_sig ~= nil then
@@ -335,8 +370,9 @@ function M.RefreshTile(tile)
     request(tile.item)
     local values = get_values(tile.item)
     local expanded = expanded_now()
+    local context = expanded and wreath_context(tile.item) or nil
     if
-        signature(tile.item, q, s, values, expanded, code) ~= tile._rf_native_sig
+        signature(tile.item, q, s, values, expanded, code, context) ~= tile._rf_native_sig
         or history_payload(tile.item, expanded) ~= tile._rf_native_history
     then
         pcall(tile.UpdateTooltip, tile)
@@ -460,12 +496,22 @@ local function update_ground(hoverer)
         return
     end
 
-    local item = ground_target(owner)
     local block, q
-    if item ~= nil then
-        block, q = format_item(item)
-        if block == "" then
-            block = nil
+    local item
+    local inp = input()
+    if expanded_now() and inp ~= nil and inp:GetHUDEntityUnderMouse() == nil then
+        local ore = inp:GetWorldEntityUnderMouse()
+        if valid(ore) and OreInfo.IsOre(ore.prefab) then
+            block = OreInfo.Describe(ore.prefab)
+        end
+    end
+    if block == nil then
+        item = ground_target(owner)
+        if item ~= nil then
+            block, q = M.FormatItem(item)
+            if block == "" then
+                block = nil
+            end
         end
     end
     if block == nil then
@@ -488,7 +534,8 @@ local function update_ground(hoverer)
     -- Quality colour belongs to the native text object; the font, scale,
     -- following and secondary action line remain native.
     local quality = Rules.qualities[q]
-    if quality ~= nil and type(text.SetColour) == "function" then
+    local wet = item ~= nil and type(item.GetIsWet) == "function" and item:GetIsWet()
+    if not wet and quality ~= nil and type(text.SetColour) == "function" then
         pcall(text.SetColour, text, unpack(quality.color))
     end
 

@@ -1,4 +1,5 @@
-local WreathRules = require("randomforge/equipment/wreath_rules")
+local CoverageProfiles = require("randomforge/equipment/coverage_profiles")
+local Mending = require("randomforge/equipment/reforge_mending")
 
 local M = {
     version = "strength-durability-1.1",
@@ -6,9 +7,6 @@ local M = {
     legacy_reforge_version = "reforge-durability-1.0",
     max_reforges = 10,
 }
-local RECOVERY_INTERVAL = 5
-local RECOVERY_PERCENT = 0.01
-
 function M.Multiplier(strength)
     assert(
         type(strength) == "number" and strength >= 0 and strength <= 10 and strength == math.floor(strength),
@@ -42,6 +40,9 @@ local fuel_or_spoilage = {
 }
 function M.HasReforgeGrowth(prefab)
     return not fuel_or_spoilage[prefab]
+end
+function M.ReforgeMendingKind(prefab)
+    return Mending.SpecialKind(prefab) or (M.HasReforgeGrowth(prefab) and "durability" or nil)
 end
 function M.TracksProgress(record, prefab)
     return M.Enabled(record) or (M.HasReforgeGrowth(prefab) and M.ReforgeCount(record) > 0)
@@ -92,9 +93,36 @@ local function component(identity)
         return c.finiteuses, "finiteuses"
     end
 end
+
+function M.UsesSharedPerish(prefab)
+    local profile = CoverageProfiles[prefab]
+    return profile ~= nil and profile.shared_perish == true
+end
+
+function M.SetSharedPerishArmor(inst, armor)
+    inst._rf_shared_perish = { armor = armor, perish = inst.components.perishable }
+end
+
+function M.ClearSharedPerishArmor(inst, armor)
+    local pair = inst._rf_shared_perish
+    if pair == nil or pair.armor ~= armor then
+        return false
+    end
+    inst._rf_shared_perish = nil
+    return true
+end
+
+function M.SharedPerishable(inst)
+    local pair = inst._rf_shared_perish
+    if pair ~= nil and pair.armor == inst.components.armor and pair.perish == inst.components.perishable then
+        return pair.perish
+    end
+end
+
 local function capture(identity)
     local c, kind = component(identity)
-    if c == nil then
+    local perish = M.SharedPerishable(identity.inst)
+    if c == nil or (identity.inst._rf_shared_perish ~= nil and perish == nil) then
         return nil
     end
     local state = identity._durability
@@ -103,18 +131,16 @@ local function capture(identity)
         if type(maximum) ~= "number" or maximum <= 0 or maximum >= math.huge then
             return nil
         end
-        local perish = identity.inst.prefab == WreathRules.prefab and identity.inst.components.perishable or nil
         state = {
             component = c,
             kind = kind,
             base = maximum,
             perish = perish,
             base_perish_time = perish and perish.perishtime,
-            wear_event = perish and "perishchange" or "percentusedchange",
         }
         identity._durability = state
     end
-    if state.component ~= c then
+    if state.component ~= c or (state.perish ~= nil and state.perish ~= perish) then
         return nil
     end
     return state
@@ -133,81 +159,14 @@ local function setmaximum(state, maximum)
     end
 end
 local function setpercent(state, percent)
-    local c = state.component
-    if state.kind == "armor" then
-        c:SetCondition(c.maxcondition * percent)
-    else
-        c:SetUses(c.total * percent)
-    end
-end
-local function stop_recovery(state)
-    if state.recovery ~= nil then
-        state.recovery:Cancel()
-        state.recovery = nil
-    end
-end
-local function recovery_ready(identity, state)
-    return state.active
-        and state.component == component(identity)
-        and not identity._durability_loading
-        and state.component:GetPercent() > 0
-        and state.component:GetPercent() < 1
-end
-local function schedule_recovery(identity, state, delay)
-    local inst = identity.inst
-    state.recovery = inst:DoTaskInTime(delay, function()
-        state.recovery = nil
-        if not recovery_ready(identity, state) then
-            return
-        end
-        local inventoryitem = inst.components.inventoryitem
-        local owner = inventoryitem and inventoryitem:GetGrandOwner()
-        local combat = owner
-            and owner:IsValid()
-            and owner:HasTag("player")
-            and not owner:HasTag("playerghost")
-            and owner.components.combat
-        if combat then
-            local last =
-                math.max(combat.laststartattacktime or 0, combat.lastdoattacktime or 0, combat.lastwasattackedtime or 0)
-            local wait = last + RECOVERY_INTERVAL - GetTime()
-            if wait > 0 then
-                schedule_recovery(identity, state, wait)
-                return
-            end
-            setpercent(state, math.min(1, state.component:GetPercent() + RECOVERY_PERCENT))
-        end
-        if state.recovery == nil and recovery_ready(identity, state) then
-            schedule_recovery(identity, state, RECOVERY_INTERVAL)
-        end
-    end)
-end
-local function update_recovery(identity, state)
-    local inst = identity.inst
-    if M.ReforgeCount(identity.record) == M.max_reforges then
-        if state.on_wear == nil then
-            state.on_wear = function()
-                if recovery_ready(identity, state) then
-                    if state.recovery == nil then
-                        schedule_recovery(identity, state, RECOVERY_INTERVAL)
-                    end
-                else
-                    stop_recovery(state)
-                end
-            end
-            inst:ListenForEvent(state.wear_event, state.on_wear)
-        end
-        state.on_wear()
-    elseif state.on_wear ~= nil then
-        inst:RemoveEventCallback(state.wear_event, state.on_wear)
-        state.on_wear = nil
-        stop_recovery(state)
-    end
+    Mending.SetPercent(state.component, state.kind, percent)
 end
 function M.Apply(identity, wreath_capacity)
     local tracks = M.TracksProgress(identity.record, identity.inst.prefab)
     local state = capture(identity)
     if state == nil then
+        local capped = M.ReforgeCount(identity.record) == M.max_reforges
+        Mending.Apply(identity, capped and M.ReforgeMendingKind(identity.inst.prefab) ~= nil)
         return not tracks
     end
     local c = state.component
@@ -244,26 +203,23 @@ function M.Apply(identity, wreath_capacity)
             setpercent(state, percent)
         end
     end
-    update_recovery(identity, state)
+    local capped = M.ReforgeCount(identity.record) == M.max_reforges
+    Mending.Apply(identity, capped and M.ReforgeMendingKind(identity.inst.prefab) ~= nil, state)
     return true
 end
 function M.Remove(identity)
+    Mending.Remove(identity)
     local state = identity._durability
     if state == nil then
         return
     end
     state.active = false
-    if state.on_wear ~= nil then
-        identity.inst:RemoveEventCallback(state.wear_event, state.on_wear)
-        state.on_wear = nil
-        stop_recovery(state)
-    end
     local c = state.component
     if state.savewrapper ~= nil and c.OnSave == state.savewrapper then
         c.OnSave = state.original_save
         state.savewrapper = nil
     end
-    if not identity.inst:IsValid() then
+    if not identity.inst:IsValid() or (state.perish ~= nil and state.perish ~= M.SharedPerishable(identity.inst)) then
         return
     end
     local maximum = state.kind == "armor" and c.maxcondition or c.total
@@ -274,6 +230,16 @@ function M.Remove(identity)
     setmaximum(state, state.base)
     setpercent(state, percent)
 end
+
+-- Remove restores the baseline before the adapter detaches its own component.
+-- The next application must capture the replacement, even on the same item.
+function M.ForgetComponent(identity, removed)
+    local state = identity._durability
+    if state ~= nil and state.component == removed then
+        identity._durability = nil
+    end
+end
+
 function M.RefreshArmorBase(identity)
     local state = identity and identity._durability
     if state == nil or not state.active or state.kind ~= "armor" then
