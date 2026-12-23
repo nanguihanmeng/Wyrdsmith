@@ -32,14 +32,13 @@ local function describe(item)
     return block, quality_rule ~= nil and quality_rule.color or nil, false
 end
 
-local function fit_inventory_hint(bar, destination)
+local function fit_inventory_hint(bar)
     local hint = bar.actionstring
-    local shift = destination ~= nil and (destination.x - hint:GetPosition().x) * hint.parent:GetScale().x or 0
     local lines = { bar.actionstringtitle, bar.actionstringbody }
     local left, right = math.huge, -math.huge
     for _, text in ipairs(lines) do
         local width = text:GetRegionSize() * text:GetScale().x
-        local center = text:GetWorldPosition().x + shift
+        local center = text:GetWorldPosition().x
         left = math.min(left, center - width / 2)
         right = math.max(right, center + width / 2)
     end
@@ -90,18 +89,12 @@ function M.InstallInventory(bar)
         return set_colour(self, ...)
     end
     local hint = bar.actionstring
-    local move_to, update_cursor_text = hint.MoveTo, bar.UpdateCursorText
-    local destination
-    hint.MoveTo = function(self, start, target, ...)
-        destination = target
-        return move_to(self, start, target, ...)
-    end
+    local update_cursor_text = bar.UpdateCursorText
     bar.UpdateCursorText = function(self, ...)
-        destination = nil
         has_details = false
         local result = update_cursor_text(self, ...)
         if has_details and hint.shown then
-            fit_inventory_hint(self, destination)
+            fit_inventory_hint(self)
         end
         return result
     end

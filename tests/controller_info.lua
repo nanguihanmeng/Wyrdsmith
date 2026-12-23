@@ -146,14 +146,6 @@ TheSim = {
 local hint_position = Vector3(400, 0, 0)
 local hint_widget = {
     shown = false,
-    parent = {
-        GetScale = function()
-            return Vector3(0.5, 0.5, 1)
-        end,
-    },
-    GetPosition = function()
-        return hint_position
-    end,
     GetScale = function()
         return Vector3(0.5, 0.5, 1)
     end,
@@ -223,8 +215,12 @@ assert(bar.actionstringbody.position.x == 400, "native title and body stay align
 local destination = Vector3(1800, 30, 40)
 bar:UpdateCursorText(item(false), destination)
 assert(hint_widget.destination == destination, "the native tooltip animation keeps its destination")
-assert(bar.actionstringtitle.position.x == -100, "text is fitted against the animation destination")
-bar:UpdateCursorText(item(false), Vector3(1000, 30, 40))
+assert(bar.actionstringtitle.position.x == 280, "text stays in bounds at the start of a tween")
+hint_position = Vector3(1800, 30, 40)
+bar:UpdateCursorText(item(false))
+assert(bar.actionstringtitle.position.x == -100, "text stays in bounds at the end of a tween")
+hint_position = Vector3(1000, 30, 40)
+bar:UpdateCursorText(item(false))
 assert(bar.actionstringtitle.position.x == 0, "fitting tooltips retain their native layout")
 
 local ore_target = item(false)
