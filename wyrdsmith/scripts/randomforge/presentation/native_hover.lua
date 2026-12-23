@@ -13,6 +13,7 @@ local Refine = require("randomforge/refinement/slot_rules")
 local Reforge = require("randomforge/refinement/reforge")
 local Ledger = require("randomforge/presentation/ledger_client")
 local OreInfo = require("randomforge/presentation/ore_info")
+local WreathRules = require("randomforge/equipment/wreath_rules")
 
 local M = {}
 
@@ -104,7 +105,30 @@ local function history_payload(item, expanded)
     end
 end
 
-local function signature(item, q, s, values, expanded, code)
+local function wreath_context(item)
+    if item.prefab ~= WreathRules.prefab then
+        return nil
+    end
+    local player = ThePlayer
+    local inventory = player and player.replica and player.replica.inventory
+    if
+        inventory == nil
+        or player.prefab ~= "wendy"
+        or player:HasTag("playerghost")
+        or inventory:GetEquippedItem(EQUIPSLOTS.HEAD) ~= item
+    then
+        return nil
+    end
+    -- Wendy's native skill tree mirrors these tags to Abigail.
+    local shadow = player:HasTag("player_shadow_aligned")
+    local lunar = player:HasTag("player_lunar_aligned")
+    if shadow ~= lunar then
+        return shadow and "shadow" or "lunar"
+    end
+    return "wendy"
+end
+
+local function signature(item, q, s, values, expanded, code, context)
     local flags = values and values.flags or 0
     return table.concat({
         tostring(item),
@@ -115,6 +139,7 @@ local function signature(item, q, s, values, expanded, code)
         tostring(values and values.damage),
         tostring(values and values.absorption),
         tostring(values and values.planar),
+        context or "",
         expanded and "1" or "0",
     }, "|")
 end
@@ -198,7 +223,9 @@ function M.FormatItem(item, controller)
         history, status, reforges = read_history(item)
     end
     local can_reforge = expanded and Reforge.CanOffer(item)
-    local block = Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge, controller)
+    local context = expanded and wreath_context(item) or nil
+    local block =
+        Tooltip.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge, controller, context)
     local show_effects = expanded and not (item.prefab == "lighter" and item:HasTag("fueldepleted"))
     local count = State.ReadRefineSlots ~= nil and State.ReadRefineSlots(item) or 1
     for slot = 1, count do
@@ -211,7 +238,7 @@ function M.FormatItem(item, controller)
             end
         end
     end
-    return block, q, s, code, values, expanded
+    return block, q, s, code, values, expanded, context
 end
 
 local function build_block(tile)
@@ -220,12 +247,12 @@ local function build_block(tile)
         return nil
     end
 
-    local block, q, s, code, values, expanded = M.FormatItem(tile.item)
+    local block, q, s, code, values, expanded, context = M.FormatItem(tile.item)
     if q == nil then
         tile._rf_native_sig = nil
         return nil
     end
-    tile._rf_native_sig = signature(tile.item, q, s, values, expanded, code)
+    tile._rf_native_sig = signature(tile.item, q, s, values, expanded, code, context)
     tile._rf_native_history = history_payload(tile.item, expanded)
     local rank = Ledger.RankLine(tile.item)
     if rank ~= nil then
@@ -343,8 +370,9 @@ function M.RefreshTile(tile)
     request(tile.item)
     local values = get_values(tile.item)
     local expanded = expanded_now()
+    local context = expanded and wreath_context(tile.item) or nil
     if
-        signature(tile.item, q, s, values, expanded, code) ~= tile._rf_native_sig
+        signature(tile.item, q, s, values, expanded, code, context) ~= tile._rf_native_sig
         or history_payload(tile.item, expanded) ~= tile._rf_native_history
     then
         pcall(tile.UpdateTooltip, tile)

@@ -233,6 +233,59 @@ local function boss_lines(history)
     return lines
 end
 
+local function append_wreath_effects(lines, q, s, context)
+    local bonuses = WreathRules.bonuses[q]
+    if bonuses.sanity > 0 then
+        lines[#lines + 1] =
+            string.format(text_for("佩戴时回理智 +%s", "Sanity Gain While Worn +%s"), percent(bonuses.sanity))
+    end
+    if context == nil then
+        return
+    end
+    if bonuses.elixir > 0 then
+        lines[#lines + 1] = string.format(
+            text_for("夜视和抗减速灵药时长 +%s", "Night Vision and Vigor Elixir Duration +%s"),
+            percent(bonuses.elixir)
+        )
+    end
+    if bonuses.health > 0 then
+        lines[#lines + 1] = string.format(
+            text_for("阿比盖尔：最大生命 +%s", "Abigail: Max Health +%s"),
+            percent(bonuses.health)
+        )
+    end
+    if context == "shadow" then
+        if bonuses.shadow_damage > 0 then
+            lines[#lines + 1] = string.format(
+                text_for("暗影亲和：普攻 +%s", "Shadow affinity: Attack +%s"),
+                percent(bonuses.shadow_damage)
+            )
+        end
+        local reduction = WreathRules.DamageReduction(q, s)
+        if reduction > 0 then
+            lines[#lines + 1] = text_for("暗影亲和减伤 ", "Shadow Affinity Damage Reduction ")
+                .. percent(reduction)
+        end
+    elseif context == "lunar" and bonuses.lunar_damage > 0 then
+        lines[#lines + 1] = string.format(
+            text_for(
+                "月亮亲和：位面伤害 +%d · 位面防御 +%d",
+                "Lunar affinity: Planar Damage +%d · Planar Defense +%d"
+            ),
+            bonuses.lunar_damage,
+            bonuses.lunar_defense
+        )
+        lines[#lines + 1] = string.format(
+            text_for(
+                "月亮印记：易伤 +%s · 队伍位伤 +%s",
+                "Lunar mark: Vulnerability +%s · Team planar +%s"
+            ),
+            percent(bonuses.lunar_vulnerability),
+            string.format("%g", bonuses.lunar_team_planar)
+        )
+    end
+end
+
 -- Build the expanded history block. status is the HistoryState.Read status:
 -- "known", "unknown" or "unavailable".  Unknown/partial records never claim
 -- "暂无": a partial record states "仅已记录" and an unavailable one says so.
@@ -243,47 +296,6 @@ function M.HistoryLines(prefab, q, s, code, history, status, inactive)
     if feature ~= nil then
         lines[#lines + 1] = feature
     end
-    local wreath = prefab == WreathRules.prefab and WreathRules.bonuses[q]
-    if wreath and wreath.health > 0 then
-        lines[#lines + 1] = string.format(
-            text_for(
-                "回理智 +%s · 夜视和抗减速灵药时长 +%s",
-                "Sanity Gain +%s · Night Vision and Vigor +%s"
-            ),
-            percent(wreath.sanity),
-            percent(wreath.elixir)
-        )
-        lines[#lines + 1] =
-            string.format(text_for("阿比盖尔：生命 +%s", "Abigail: Health +%s"), percent(wreath.health))
-        lines[#lines + 1] = string.format(
-            text_for("暗影亲和：普攻 +%s", "Shadow affinity: Attack +%s"),
-            percent(wreath.shadow_damage)
-        )
-        lines[#lines + 1] = string.format(
-            text_for(
-                "月亮亲和：位面伤害 +%d · 位面防御 +%d",
-                "Lunar affinity: Planar Damage +%d · Planar Defense +%d"
-            ),
-            wreath.lunar_damage,
-            wreath.lunar_defense
-        )
-        lines[#lines + 1] = string.format(
-            text_for(
-                "月亮印记：易伤 +%s · 队伍位伤 +%s",
-                "Lunar mark: Vulnerability +%s · Team planar +%s"
-            ),
-            percent(wreath.lunar_vulnerability),
-            string.format("%g", wreath.lunar_team_planar)
-        )
-    end
-    if wreath then
-        local reduction = WreathRules.DamageReduction(q, s)
-        if reduction > 0 then
-            lines[#lines + 1] = text_for("暗影亲和减伤 ", "Shadow Affinity Damage Reduction ")
-                .. M.FormatPercent(reduction)
-        end
-    end
-
     local adapter = Rules.Adapter(prefab)
     local is_weapon = adapter == "weapon" or adapter == "hybrid"
 
@@ -358,7 +370,7 @@ end
 -- values is the DisplayState sample: { flags, damage, absorption, planar }.
 -- Only flagged, finite values are printed; a missing getter omits the line
 -- instead of fabricating 0 or a dash.
-function M.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge, controller)
+function M.Format(item, q, s, values, history, status, expanded, code, reforges, can_reforge, controller, context)
     if item == nil or not valid_quality(q, s) then
         return ""
     end
@@ -453,6 +465,9 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
             lines[#lines + 1] = controller and text_for("复铸地点 · 炼金引擎", "Reforge at an Alchemy Engine")
                 or text_for("拿起装备左键点击炼金引擎", "Hold the item and left-click the Alchemy Engine")
             lines[#lines + 1] = Reforge.CostText(reforges)
+        end
+        if item.prefab == WreathRules.prefab then
+            append_wreath_effects(lines, q, s, context)
         end
         for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status, empty_lighter)) do
             lines[#lines + 1] = line

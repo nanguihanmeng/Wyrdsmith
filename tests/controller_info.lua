@@ -134,19 +134,73 @@ local function item(wet)
     }
 end
 
+function Vector3(x, y, z)
+    return { x = x, y = y, z = z }
+end
+
+TheSim = {
+    GetScreenSize = function()
+        return 1000, 700
+    end,
+}
+local hint_position = Vector3(400, 0, 0)
+local hint_widget = {
+    shown = false,
+    GetScale = function()
+        return Vector3(0.5, 0.5, 1)
+    end,
+    MoveTo = function(self, _, destination)
+        self.destination = destination
+    end,
+}
+local function hint_text(width)
+    return {
+        position = Vector3(0, 0, 0),
+        GetRegionSize = function()
+            return width
+        end,
+        GetWorldPosition = function(self)
+            return Vector3((hint_position.x + self.position.x) * 0.5, 0, 0)
+        end,
+        GetScale = function()
+            return Vector3(0.5, 0.5, 1)
+        end,
+        GetPosition = function(self)
+            return self.position
+        end,
+        SetPosition = function(self, x, y, z)
+            self.position = Vector3(x, y, z)
+        end,
+    }
+end
+
 local native_colour = { 0.1, 0.2, 0.3, 1 }
 local bar = {
     open = true,
-    actionstring = { shown = false },
+    actionstring = hint_widget,
+    actionstringtitle = hint_text(400),
+    actionstringbody = hint_text(160),
     GetDescriptionString = function(_, item)
         return item == nil and "" or "native description"
     end,
     SetTooltipColour = function(self, r, g, b, a)
         self.colour = { r, g, b, a }
     end,
+    UpdateCursorText = function(self, target, destination)
+        self.actionstring.shown = true
+        self:GetDescriptionString(target)
+        self.actionstringtitle:SetPosition(0, 30, 40)
+        self.actionstringbody:SetPosition(120, 10, 20)
+        if destination ~= nil then
+            self.actionstring:MoveTo(hint_position, destination, 0.1)
+        end
+    end,
 }
 ControllerInfo.InstallInventory(bar)
 assert(bar:GetDescriptionString(nil) == "", "nil inventory target preserves the native empty description")
+hint_position = Vector3(20, 0, 0)
+bar:UpdateCursorText(nil)
+assert(bar.actionstringtitle.position.x == 0, "native inventory text retains its position")
 assert(bar:GetDescriptionString(item(true)):find("quality detail", 1, true))
 assert(localized_control == CONTROL_CAM_AND_INV_MODIFIER, "the displayed button uses the same native modifier")
 bar:SetTooltipColour(unpack(native_colour))
@@ -154,6 +208,20 @@ assert(bar.colour[1] == native_colour[1], "wet inventory tooltip keeps native we
 assert(bar:GetDescriptionString(item(false)):find("quality detail", 1, true))
 bar:SetTooltipColour(unpack(native_colour))
 assert(bar.colour[1] == quality_colour[1], "dry inventory tooltip uses quality colour")
+bar:UpdateCursorText(item(false))
+assert(bar.actionstringtitle.position.x == 280, "stationary tooltip is fitted after its text changes")
+assert(bar.actionstringtitle.position.y == 30 and bar.actionstringtitle.position.z == 40)
+assert(bar.actionstringbody.position.x == 400, "native title and body stay aligned")
+local destination = Vector3(1800, 30, 40)
+bar:UpdateCursorText(item(false), destination)
+assert(hint_widget.destination == destination, "the native tooltip animation keeps its destination")
+assert(bar.actionstringtitle.position.x == 280, "text stays in bounds at the start of a tween")
+hint_position = Vector3(1800, 30, 40)
+bar:UpdateCursorText(item(false))
+assert(bar.actionstringtitle.position.x == -100, "text stays in bounds at the end of a tween")
+hint_position = Vector3(1000, 30, 40)
+bar:UpdateCursorText(item(false))
+assert(bar.actionstringtitle.position.x == 0, "fitting tooltips retain their native layout")
 
 local ore_target = item(false)
 ore_target.prefab = "rf_meteor_mosaic_2"
