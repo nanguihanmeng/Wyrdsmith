@@ -8,6 +8,22 @@ local Slots = require("randomforge/refinement/slot_rules")
 local Traits = require("randomforge/equipment/trait_rules")
 local Lighter = require("randomforge/equipment/lighter_rules")
 local LighterState = require("randomforge/equipment/lighter_state")
+local can_open_station
+package.loaded["randomforge/refinement/meteor_refinement"] = {
+    CanOpen = function(player, station)
+        return player ~= nil and station == can_open_station
+    end,
+}
+if table.contains == nil then
+    function table.contains(values, value)
+        for _, candidate in ipairs(values) do
+            if candidate == value then
+                return true
+            end
+        end
+        return false
+    end
+end
 local LighterRecipe = require("randomforge/crafting/lighter_recipe")
 
 assert(Traits.version == Rules.exclusive_version, "trait rules must accept the marker written to equipment saves")
@@ -28,9 +44,13 @@ assert(Slots.CrystalSlot("rf_slot_crystal_2") == 2 and Slots.CrystalSlot("rf_slo
 
 local lighter = { prefab = "lighter" }
 assert(not Rules.IsCraft(lighter, { name = "lighter", product = "lighter" }), "the original recipe does not forge")
-LighterRecipe.Register(function(name, ingredients, tech, config)
-    assert(config.product == "lighter" and config.nounlock and config.station_tag == LighterRecipe.station_tag)
+LighterRecipe.Register(function(name, ingredients, tech, config, filters)
+    assert(config.product == "lighter" and not config.nounlock and config.station_tag == LighterRecipe.station_tag)
     assert(tech == "shadow_manipulator" and config.builder_tag == "pyromaniac" and not config.manufactured)
+    assert(
+        table.concat(filters, ",") == "WEAPONS,CHARACTER,MAGIC,CRAFTING_STATION",
+        "the recipe appears in native combat, character, magic and station filters"
+    )
     assert(Rules.IsCraft(lighter, { name = name, product = config.product }), "the station recipe forges")
     assert(#ingredients == 4)
     assert(ingredients[1].prefab == "redgem" and ingredients[1].count == 1)
@@ -40,6 +60,15 @@ LighterRecipe.Register(function(name, ingredients, tech, config)
 end, function(prefab, count)
     return { prefab = prefab, count = count }
 end, "shadow_manipulator", { NAMES = { LIGHTER = "Willow's Lighter" }, RECIPE_DESC = {} })
+local willow = { prefab = "willow", components = { builder = { recipes = {} } } }
+local recipe = { name = Lighter.recipe }
+can_open_station = { prefab = "researchlab3" }
+assert(not LighterRecipe.CanCraft(recipe, willow, nil, nil, nil), "first craft requires the shadow manipulator")
+assert(LighterRecipe.CanCraft(recipe, willow, nil, nil, can_open_station))
+willow.components.builder.recipes[1] = recipe.name
+assert(LighterRecipe.CanCraft(recipe, willow, nil, nil, nil), "a learned recipe works away from the station")
+willow.prefab = "wilson"
+assert(not LighterRecipe.CanCraft(recipe, willow, nil, nil, can_open_station), "the recipe remains Willow-only")
 assert(#Lighter.range == #Rules.qualities and Lighter.empty_damage == 17)
 for _, mode in pairs(Lighter.modes) do
     assert(#mode.burn == #Rules.qualities and mode.stacks <= Lighter.max_stacks and mode.fuel > 0)

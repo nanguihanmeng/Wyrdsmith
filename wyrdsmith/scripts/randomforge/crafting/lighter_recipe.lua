@@ -4,8 +4,13 @@ local Refinement = require("randomforge/refinement/meteor_refinement")
 
 local M = { station_tag = "rf_combat_lighter_station" }
 
-function M.CanCraft(_, player, _, _, station)
-    return player ~= nil and player.prefab == "willow" and Refinement.CanOpen(player, station)
+function M.CanCraft(recipe, player, _, _, station)
+    local builder = player ~= nil and player.components.builder or nil
+    local learned = builder ~= nil
+        and builder.recipes ~= nil
+        and recipe ~= nil
+        and table.contains(builder.recipes, recipe.name)
+    return player ~= nil and player.prefab == "willow" and (learned or Refinement.CanOpen(player, station))
 end
 
 function M.Register(add_recipe, ingredient, tech, strings)
@@ -26,12 +31,12 @@ function M.Register(add_recipe, ingredient, tech, strings)
         tech,
         {
             product = "lighter",
-            nounlock = true,
             builder_tag = "pyromaniac",
             station_tag = M.station_tag,
             description = Rules.recipe,
             canbuild = M.CanCraft,
-        }
+        },
+        { "WEAPONS", "CHARACTER", "MAGIC", "CRAFTING_STATION" }
     )
 end
 
