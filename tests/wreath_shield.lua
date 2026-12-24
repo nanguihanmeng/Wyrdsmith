@@ -432,22 +432,24 @@ for q = 1, 8 do
 end
 
 local registered
+local magic_three = { MAGIC = 3 }
 Recipe.Register(
-    function(name, ingredients, tech, options)
-        registered = { name = name, ingredients = ingredients, tech = tech, options = options }
+    function(name, ingredients, tech, options, filters)
+        registered = { name = name, ingredients = ingredients, tech = tech, options = options, filters = filters }
     end,
     function(name, count)
         return { name = name, count = count }
     end,
-    "magic2",
+    magic_three,
     {
         NAMES = { GHOSTFLOWERHAT = "Wraith's Wreath" },
         RECIPE_DESC = {},
     }
 )
-assert(registered.name == WreathRules.recipe and registered.tech == "magic2")
-assert(registered.options.product == WreathRules.prefab and registered.options.nounlock)
+assert(registered.name == WreathRules.recipe and registered.tech == magic_three and magic_three.MAGIC == 3)
+assert(registered.options.product == WreathRules.prefab and not registered.options.nounlock)
 assert(registered.options.builder_skill == "wendy_ghostflower_hat")
+assert(table.concat(registered.filters, ",") == "ARMOUR,MAGIC,CHARACTER")
 assert(
     registered.ingredients[1].count == 4
         and registered.ingredients[2].count == 4
