@@ -61,8 +61,7 @@ function M.Register(add_recipe, ingredient, tech, strings)
     local prefabs, recipes = {}, {}
     for prefab in pairs(Rules.supported) do
         local original = AllRecipes[Rules.CraftingRecipeName(prefab)]
-        -- The combat lighter remains exclusive to its own crafting station.
-        if prefab ~= "lighter" and Rules.IsCraft({ prefab = prefab }, original) then
+        if Rules.IsCraft({ prefab = prefab }, original) then
             prefabs[#prefabs + 1] = prefab
             recipes[prefab] = original
         end
@@ -109,6 +108,9 @@ function M.CanCraft(builder, recipe)
         or (blueprints[recipe.product] and not builder:KnowsRecipe(recipe.product, true))
     then
         return false
+    end
+    if recipe.product == "lighter" then
+        return builder.inst.prefab == "willow"
     end
     if recipe.product == "woodcarvedhat" then
         local player = builder.inst

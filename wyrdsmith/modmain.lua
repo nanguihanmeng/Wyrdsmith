@@ -267,11 +267,7 @@ for prefab in G.pairs(Rules.supported) do
             end
             Upgrade.OnSpawn(inst)
             Upgrade.Install(inst)
-            if
-                not workshop_equipment[inst.prefab]
-                and not Rules.upgrade_only[inst.prefab]
-                and inst.prefab ~= "lighter"
-            then
+            if not workshop_equipment[inst.prefab] and not Rules.upgrade_only[inst.prefab] then
                 Terminal.Prepare(inst)
             end
         end
