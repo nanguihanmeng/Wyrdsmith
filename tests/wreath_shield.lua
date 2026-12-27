@@ -462,18 +462,26 @@ AllRecipes = {
         builder_skill = registered.options.builder_skill,
     },
     [WreathRules.prefab] = { name = WreathRules.prefab, product = WreathRules.prefab },
-    [Rules.CraftingRecipeName("lighter")] = { name = Rules.CraftingRecipeName("lighter"), product = "lighter" },
+    [Rules.CraftingRecipeName("lighter")] = {
+        name = Rules.CraftingRecipeName("lighter"),
+        product = "lighter",
+        builder_tag = "pyromaniac",
+    },
 }
-local terminal_recipe
+local terminal_recipes = {}
 Terminal.Register(function(name, ingredients, tech, options)
-    assert(name == "rf_ultimate_ghostflowerhat" and tech == "vault")
-    terminal_recipe = { name = name, product = options.product, skill = options.builder_skill }
-    return terminal_recipe
+    assert(name == "rf_ultimate_" .. options.product and tech == "vault")
+    assert(options.station_tag == Terminal.station_tag and options.nounlock)
+    assert(#ingredients == 6 and ingredients[6].name == "nightmarefuel" and ingredients[6].count == 666)
+    options.name = name
+    terminal_recipes[name] = options
+    return options
 end, function(name, count)
     return { name = name, count = count }
 end, "vault", { NAMES = { GHOSTFLOWERHAT = "Wraith's Wreath" }, RECIPE_DESC = {} })
-assert(Terminal.HasRecipe(WreathRules.prefab) and not Terminal.HasRecipe("lighter"))
-assert(terminal_recipe.product == WreathRules.prefab and terminal_recipe.skill == "wendy_ghostflower_hat")
+assert(Terminal.HasRecipe(WreathRules.prefab) and Terminal.HasRecipe("lighter"))
+local terminal_recipe = assert(terminal_recipes.rf_ultimate_ghostflowerhat)
+assert(terminal_recipe.product == WreathRules.prefab and terminal_recipe.builder_skill == "wendy_ghostflower_hat")
 local skilled = false
 local builder = {
     CanLearn = function(_, recipe)
@@ -483,4 +491,15 @@ local builder = {
 assert(not Terminal.CanCraft(builder, terminal_recipe))
 skilled = true
 assert(Terminal.CanCraft(builder, terminal_recipe))
+local terminal_lighter = assert(terminal_recipes.rf_ultimate_lighter)
+assert(terminal_lighter.product == "lighter" and terminal_lighter.builder_tag == "pyromaniac")
+local lighter_builder = {
+    inst = { prefab = "wilson" },
+    CanLearn = function()
+        return true
+    end,
+}
+assert(not Terminal.CanCraft(lighter_builder, terminal_lighter))
+lighter_builder.inst.prefab = "willow"
+assert(Terminal.CanCraft(lighter_builder, terminal_lighter))
 print("Wreath shield, lifecycle and recipes passed.")
