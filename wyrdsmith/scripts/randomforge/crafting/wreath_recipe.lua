@@ -17,11 +17,11 @@ function M.Register(add_recipe, ingredient, tech, strings)
         tech,
         {
             product = Rules.prefab,
-            nounlock = true,
             builder_skill = "wendy_ghostflower_hat",
             image = "ghostflowerhat.tex",
             description = Rules.recipe,
-        }
+        },
+        { "ARMOUR", "MAGIC", "CHARACTER" }
     )
 end
 

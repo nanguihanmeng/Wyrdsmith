@@ -146,7 +146,7 @@ for _, prefab in G.ipairs({ "pocketwatch_warp", "pocketwatch_heal" }) do
 end
 if type(AddRecipe2) == "function" then
     LighterRecipe.Register(AddRecipe2, G.Ingredient, G.TECH.MAGIC_THREE, G.STRINGS)
-    WreathRecipe.Register(AddRecipe2, G.Ingredient, G.TECH.MAGIC_TWO, G.STRINGS)
+    WreathRecipe.Register(AddRecipe2, G.Ingredient, G.TECH.MAGIC_THREE, G.STRINGS)
     Terminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS)
     AddPrefabPostInit("researchlab3", function(inst)
         inst:AddTag(LighterRecipe.station_tag)
