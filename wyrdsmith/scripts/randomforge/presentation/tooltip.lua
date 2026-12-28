@@ -289,12 +289,15 @@ end
 -- Build the expanded history block. status is the HistoryState.Read status:
 -- "known", "unknown" or "unavailable".  Unknown/partial records never claim
 -- "暂无": a partial record states "仅已记录" and an unavailable one says so.
-function M.HistoryLines(prefab, q, s, code, history, status, inactive)
+function M.HistoryLines(prefab, q, s, code, history, status, inactive, paired_line)
     local titles = text_for(M.TITLES, english_titles)
     local lines = {}
     local feature = not inactive and M.Feature(q, prefab, code) or nil
     if feature ~= nil then
         lines[#lines + 1] = feature
+        if paired_line ~= nil then
+            lines[#lines + 1] = paired_line
+        end
     end
     local adapter = Rules.Adapter(prefab)
     local is_weapon = adapter == "weapon" or adapter == "hybrid"
@@ -469,12 +472,9 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
         if item.prefab == WreathRules.prefab then
             append_wreath_effects(lines, q, s, context)
         end
-        for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status, empty_lighter)) do
-            lines[#lines + 1] = line
-        end
         local paired_line = Endgame.PairedWeaponLine(item, q)
-        if paired_line ~= nil then
-            lines[#lines + 1] = paired_line
+        for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status, empty_lighter, paired_line)) do
+            lines[#lines + 1] = line
         end
     end
 

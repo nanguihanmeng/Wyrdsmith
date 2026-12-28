@@ -27,7 +27,12 @@ function M.OnHit(state, player, target, weapon, now)
     end
     local health = target:IsValid() and target.components.health
     local combat = health and target.components.combat
-    if not combat or health:IsDead() or not combat:CanBeAttacked(player) then
+    if
+        not combat
+        or type(combat.GetAttacked_Internal) ~= "function"
+        or health:IsDead()
+        or not combat:CanBeAttacked(player)
+    then
         return
     end
     local from_hits = state.hit_ready ~= nil and (state.time_ready == nil or state.hit_ready <= state.time_ready)

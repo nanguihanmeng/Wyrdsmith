@@ -18,7 +18,7 @@ function M.Describe(prefab, description)
 end
 
 function M.PairedWeaponLine(item, quality)
-    if item.HasTag == nil or not item:HasTag(Rules.paired_weapon_tag) then
+    if quality <= 2 or item.HasTag == nil or not item:HasTag(Rules.paired_weapon_tag) then
         return nil
     end
     if item.prefab == Rules.lunar.weapon then

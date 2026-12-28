@@ -3,6 +3,7 @@ local M = {}
 local checkpoints = { { 1, 0 }, { 0.75, 0.15 }, { 0.5, 0.45 }, { 0.25, 1 } }
 
 local function low_health_progress(ratio)
+    ratio = math.min(1, ratio)
     for index = 2, #checkpoints do
         local high, low = checkpoints[index - 1], checkpoints[index]
         if ratio >= low[1] then

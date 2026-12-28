@@ -99,7 +99,7 @@ function Vitality:Calculate()
     end
     return math.min(VitalityRules.cap, sum)
 end
-function Vitality:Refresh(restore_current)
+function Vitality:Refresh(restore_current, in_health_delta)
     if not self.enabled or self.loading or not self.inst:IsValid() then
         return
     end
@@ -128,7 +128,9 @@ function Vitality:Refresh(restore_current)
     self.applied_max = maximum
     self.applied_reserve = reserve
     self.unreserved = unreserved
-    if changed then
+    -- The enclosing native DoDelta already publishes max and current health.
+    -- ForceUpdateHUD would dispatch a second DoDelta before the hit settles.
+    if changed and not in_health_delta then
         h:ForceUpdateHUD(true)
     end
 end
@@ -137,13 +139,13 @@ function Vitality:GetUnreservedMax()
     return (self.unreserved or health.maxhealth) * (1 - (health.penalty or 0))
 end
 
-function Vitality:SetLifeReserve(amount, restore_current)
+function Vitality:SetLifeReserve(amount, restore_current, in_health_delta)
     self.life_reserve = amount
     -- Initialise the unreserved source before the first synchronous payment.
     if self.applied_max == nil and restore_current ~= nil then
         self.base = self.inst.components.health.maxhealth
     end
-    self:Refresh(restore_current)
+    self:Refresh(restore_current, in_health_delta)
 end
 
 function Vitality:OnSave()

@@ -36,6 +36,7 @@ jobs:
           lua5.1 tests/ore_name_wave.lua
           lua5.1 tests/meteor_refine_screen.lua
           lua5.1 tests/endgame_sets.lua
+          lua5.1 tests/endgame_combat.lua
       - name: Check formatting with StyLua 2.6.0
         run: |
           cargo install stylua --locked --version 2.6.0

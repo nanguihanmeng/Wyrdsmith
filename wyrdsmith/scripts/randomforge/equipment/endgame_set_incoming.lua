@@ -34,8 +34,11 @@ function M.Install(player, state)
     health.DoDelta = function(self, amount, overtime, cause, ignore_invincible, afflicter, ...)
         local previous = active_delta
         local hit = current_hit
-        active_delta = amount < 0 and hit ~= nil and hit.attacker == afflicter and not hit.used and hit or nil
-        if active_delta ~= nil then
+        -- Native fire damage also supplies an afflicter. Require the direct
+        -- Combat hit before recording loss or spending shield.
+        local is_direct_hit = amount < 0 and not overtime and hit ~= nil and hit.attacker == afflicter and not hit.used
+        active_delta = is_direct_hit and hit or nil
+        if is_direct_hit then
             hit.used = true
         end
         local before = self.currenthealth
@@ -44,7 +47,7 @@ function M.Install(player, state)
         if not ok then
             error(result, 0)
         end
-        if amount < 0 and is_enemy(player, afflicter) and self.currenthealth < before and not self:IsDead() then
+        if is_direct_hit and self.currenthealth < before and not self:IsDead() then
             local gear = Loadout.Read(player.components.inventory)
             local now = GetTime()
             Scythe.Clear(state.scythe)
@@ -70,10 +73,10 @@ function M.Install(player, state)
         end
         local gear, now = Loadout.Read(player.components.inventory), GetTime()
         local maximum = vitality:GetUnreservedMax()
-        Shield.Refresh(state.shield, vitality, gear.void_pair, now)
+        Shield.Refresh(state.shield, vitality, gear.void_pair, now, true)
         damage = LunarArmor.Reduce(state.lunar_armor, damage, maximum, gear.lunar_body, now)
         damage = VoidArmor.Reduce(state.void_armor, damage, maximum, gear.void_body, now)
-        return -Shield.Absorb(state.shield, player, vitality, damage, now)
+        return -Shield.Absorb(state.shield, player, vitality, damage, now, true)
     end
 end
 

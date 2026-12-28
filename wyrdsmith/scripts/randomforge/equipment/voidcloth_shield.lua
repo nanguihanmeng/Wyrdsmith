@@ -1,19 +1,19 @@
 local Rules = require("randomforge/equipment/endgame_set_rules").shield
 local M = {}
 
-local function reserve(state, vitality, amount, current)
+local function reserve(state, vitality, amount, current, in_health_delta)
     state.pledged = math.max(0, (state.pledged or 0) + amount)
-    vitality:SetLifeReserve(state.pledged, current)
+    vitality:SetLifeReserve(state.pledged, current, in_health_delta)
 end
 
-function M.Clear(state, vitality)
+function M.Clear(state, vitality, in_health_delta)
     if state.pledged ~= nil and state.pledged > 0 then
-        reserve(state, vitality, -state.pledged)
+        reserve(state, vitality, -state.pledged, nil, in_health_delta)
     end
     state.amount, state.quality, state.last_combat, state.maximum = 0, nil, nil, nil
 end
 
-function M.Refresh(state, vitality, quality, now)
+function M.Refresh(state, vitality, quality, now, in_health_delta)
     if
         state.quality ~= nil
         and (
@@ -22,7 +22,7 @@ function M.Refresh(state, vitality, quality, now)
             or math.abs(vitality:GetUnreservedMax() - state.maximum) > 1e-6
         )
     then
-        M.Clear(state, vitality)
+        M.Clear(state, vitality, in_health_delta)
     end
 end
 
@@ -51,7 +51,7 @@ function M.OnHit(state, health, vitality, quality, now)
     reserve(state, vitality, payment, health.currenthealth - payment)
 end
 
-function M.Absorb(state, player, vitality, damage, now)
+function M.Absorb(state, player, vitality, damage, now, in_health_delta)
     if (state.amount or 0) <= 0 or damage <= 0 then
         return damage
     end
@@ -59,9 +59,9 @@ function M.Absorb(state, player, vitality, damage, now)
     local used = math.min(state.amount, damage)
     local refunded = state.pledged * used / state.amount
     state.amount = state.amount - used
-    reserve(state, vitality, -refunded)
+    reserve(state, vitality, -refunded, nil, in_health_delta)
     if state.amount <= 1e-7 then
-        M.Clear(state, vitality)
+        M.Clear(state, vitality, in_health_delta)
     end
     if damage == used then
         local fx = SpawnPrefab("shadow_shield3")
