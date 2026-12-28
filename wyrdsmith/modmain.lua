@@ -18,6 +18,7 @@ local Upgrade = G.require("randomforge/equipment/upgrade_identity")
 local Cosmetics = G.require("randomforge/presentation/cosmetics")
 local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
 local Wreath = G.require("randomforge/equipment/wraith_wreath")
+local EndgameSets = G.require("randomforge/equipment/endgame_sets")
 local Lighter = G.require("randomforge/equipment/willow_lighter")
 local LighterRecipe = G.require("randomforge/crafting/lighter_recipe")
 local WreathRecipe = G.require("randomforge/crafting/wreath_recipe")
@@ -291,6 +292,7 @@ AddPlayerPostInit(function(player)
     end
     if player.components.health ~= nil and player.components.inventory ~= nil then
         player:AddComponent("rf_vitality")
+        EndgameSets.Install(player)
     end
     player:ListenForEvent("builditem", function(_, data)
         local item = data and data.item

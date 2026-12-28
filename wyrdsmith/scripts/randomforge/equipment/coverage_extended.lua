@@ -88,9 +88,6 @@ local function wear_predicate(kind, item)
     if kind == "insanity_armor" then
         return p.components.sanity ~= nil and p.components.sanity:IsInsanityMode()
     end
-    if kind == "lunar_set_armor" then
-        return item.components.setbonus ~= nil and item.components.setbonus:IsEnabled()
-    end
     if kind == "wag_armor" then
         local tracker = item.components.targettracker
         return tracker ~= nil and (tracker:GetTimeTracking() or 0) > 0
@@ -109,10 +106,6 @@ function M.Remove(identity)
             h.obj[h.key] = h.original
         end
     end
-    if s.resist ~= nil then
-        s.resist:RemoveResist("lunar_aligned", identity.inst, "rf_coverage_specials")
-        s.resist = nil
-    end
     if s.bound ~= nil then
         identity.inst:RemoveEventCallback("attacked", s.reactive, s.bound)
         identity.inst:RemoveEventCallback("blocked", s.reactive, s.bound)
@@ -129,25 +122,23 @@ function M.CanApply(identity)
     end
     local c = identity.inst.components
     local k = profile.kind
+    if k == "endgame_set" then
+        return true
+    end
     if k == "freshness_damage" then
         return c.weapon ~= nil and c.perishable ~= nil
-    end
-    if k == "reflection" then
-        return c.damagereflect ~= nil
-    end
-    if k == "lunar_resist" then
-        return c.damagetyperesist ~= nil
     end
     if k == "lunge_cooldown" then
         return c.rechargeable ~= nil
     end
-    if k == "native_buff_wear" or k == "nabbag_wear" then
+    if k == "nabbag_wear" then
         return c.finiteuses ~= nil and (c.weapon ~= nil or identity.inst:HasTag("broken"))
     end
     return c.armor ~= nil
 end
 function M.Apply(identity)
-    if not enabled(identity) or Rules.Profile(identity.inst.prefab) == nil then
+    local profile = Rules.Profile(identity.inst.prefab)
+    if not enabled(identity) or profile == nil or profile.kind == "endgame_set" then
         M.Remove(identity)
         return true
     end
@@ -181,51 +172,17 @@ function M.Apply(identity)
                 return damage, special
             end
         end)
-    elseif k == "reflection" then
-        hook(s, c.damagereflect, "GetReflectedDamage", "damagereflect", function(original, active)
-            return function(component, ...)
-                local damage, special = original(component, ...)
-                if active() and s.B > 0 then
-                    if type(damage) == "number" then
-                        damage = damage * (1 + s.B)
-                    end
-                    if type(special) == "table" then
-                        local copy = {}
-                        for channel, v in pairs(special) do
-                            copy[channel] = type(v) == "number" and v * (1 + s.B) or v
-                        end
-                        special = copy
-                    end
-                end
-                return damage, special
-            end
-        end)
-    elseif k == "lunar_resist" then
-        if s.resist ~= nil and s.resist ~= c.damagetyperesist then
-            s.resist:RemoveResist("lunar_aligned", item, "rf_coverage_specials")
-        end
-        s.resist = c.damagetyperesist
-        if s.E == 0 then
-            s.resist:RemoveResist("lunar_aligned", item, "rf_coverage_specials")
-        else
-            s.resist:AddResist("lunar_aligned", item, 1 - s.E, "rf_coverage_specials")
-        end
     elseif k == "lunge_cooldown" then
         hook(s, c.rechargeable, "Discharge", "rechargeable", function(original, active)
             return function(component, time, ...)
                 return original(component, active() and type(time) == "number" and time * (1 - s.E) or time, ...)
             end
         end)
-    elseif k == "native_buff_wear" or k == "nabbag_wear" then
+    elseif k == "nabbag_wear" then
         if c.weapon ~= nil then
             hook(s, c.weapon, "OnAttack", "weapon", function(original, active)
                 return function(component, ...)
-                    local should = active()
-                        and s.E > 0
-                        and (
-                            k == "native_buff_wear" and item._bonusenabled == true
-                            or k == "nabbag_wear" and item.nabbag_size ~= nil and item.nabbag_size ~= "_empty"
-                        )
+                    local should = active() and s.E > 0 and item.nabbag_size ~= nil and item.nabbag_size ~= "_empty"
                     if not should then
                         return original(component, ...)
                     end
