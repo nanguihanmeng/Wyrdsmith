@@ -32,7 +32,12 @@ local Vitality = Class(function(self, inst)
     if type(h.OnSave) == "function" then
         self.save_wrapper = function(health, ...)
             local data, refs = self.original_save(health, ...)
-            if self.enabled and data ~= nil and data.maxhealth ~= nil and self.fraction > 0 then
+            if
+                self.enabled
+                and data ~= nil
+                and data.maxhealth ~= nil
+                and (self.fraction > 0 or (self.life_reserve or 0) > 0)
+            then
                 local copy = {}
                 for k, v in pairs(data) do
                     copy[k] = v
@@ -106,10 +111,13 @@ function Vitality:Refresh(restore_current)
     elseif self.applied_max ~= nil and h.maxhealth ~= self.applied_max then
         -- Direct external max-field changes are retained as a combined base;
         -- SetMaxHealth has an explicit wrapper and is the supported source API.
-        self.base = h.maxhealth / (1 + self.fraction)
+        self.base = (h.maxhealth + (self.applied_reserve or 0)) / (1 + self.fraction)
     end
     local fraction = self:Calculate()
-    local maximum = math.min(65535, self.base * (1 + fraction))
+    local unreserved = math.min(65535, self.base * (1 + fraction))
+    local penalty_scale = math.max(0.01, 1 - (h.penalty or 0))
+    local reserve = math.min(unreserved * 0.75, (self.life_reserve or 0) / penalty_scale)
+    local maximum = unreserved - reserve
     local current = restore_current ~= nil and restore_current or h.currenthealth
     current = math.min(current, maximum * (1 - (h.penalty or 0)))
     local changed = h.maxhealth ~= maximum or h.currenthealth ~= current
@@ -118,10 +126,26 @@ function Vitality:Refresh(restore_current)
     h.currenthealth = current
     self.fraction = fraction
     self.applied_max = maximum
+    self.applied_reserve = reserve
+    self.unreserved = unreserved
     if changed then
         h:ForceUpdateHUD(true)
     end
 end
+function Vitality:GetUnreservedMax()
+    local health = self.inst.components.health
+    return (self.unreserved or health.maxhealth) * (1 - (health.penalty or 0))
+end
+
+function Vitality:SetLifeReserve(amount, restore_current)
+    self.life_reserve = amount
+    -- Initialise the unreserved source before the first synchronous payment.
+    if self.applied_max == nil and restore_current ~= nil then
+        self.base = self.inst.components.health.maxhealth
+    end
+    self:Refresh(restore_current)
+end
+
 function Vitality:OnSave()
     if self.fraction > 0 then
         return {

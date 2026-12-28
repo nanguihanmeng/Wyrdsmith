@@ -8,6 +8,7 @@
 local Rules = require("randomforge/equipment/quality_rules")
 local Special = require("randomforge/equipment/coverage_special_rules")
 local Extended = require("randomforge/equipment/coverage_extended_rules")
+local Endgame = require("randomforge/presentation/endgame_set_tooltip")
 local WreathRules = require("randomforge/equipment/wreath_rules")
 local BorrowedTimeRules = require("randomforge/equipment/borrowed_time_rules")
 local LighterRules = require("randomforge/equipment/lighter_rules")
@@ -133,6 +134,9 @@ function M.Feature(q, prefab, code)
     if not p then
         return nil
     end
+    if p.kind == "endgame_set" then
+        return Endgame.Describe(prefab, p.description)
+    end
     local b, e, l = Special.Bonus(q), Special.Economy(q), Special.Range(q)
     local text = {
         summon_echo = "影触手伤害 +" .. percent(b),
@@ -149,12 +153,8 @@ function M.Feature(q, prefab, code)
         waterproof_extend = "本件剩余透水 -" .. percent(b),
         stationary_armor = "静止时护甲磨损 -" .. percent(e),
         insanity_armor = "常规理智模式护甲磨损 -" .. percent(e),
-        lunar_set_armor = "成套时护甲磨损 -" .. percent(e),
         wag_armor = "目标追踪时护甲磨损 -" .. percent(e),
-        reflection = "原生反伤 +" .. percent(b),
-        lunar_resist = "月亮阵营伤害 -" .. percent(e),
         lunge_cooldown = "冲刺冷却 -" .. percent(e),
-        native_buff_wear = "套装增益时攻击磨损 -" .. percent(e),
         nabbag_wear = "非空档近战磨损 -" .. percent(e),
         freshness_damage = string.format("失鲜时追加伤害，上限%g", 59.5 * b),
         thorn_echo = string.format(
@@ -471,6 +471,10 @@ function M.Format(item, q, s, values, history, status, expanded, code, reforges,
         end
         for _, line in ipairs(M.HistoryLines(item.prefab, q, s, code, history, status, empty_lighter)) do
             lines[#lines + 1] = line
+        end
+        local paired_line = Endgame.PairedWeaponLine(item, q)
+        if paired_line ~= nil then
+            lines[#lines + 1] = paired_line
         end
     end
 
