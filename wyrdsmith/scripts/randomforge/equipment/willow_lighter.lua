@@ -5,6 +5,7 @@ local BossHistory = require("randomforge/history/boss_history")
 local Effects = require("randomforge/presentation/lighter_effects")
 local State = require("randomforge/equipment/lighter_state")
 local Burn = require("randomforge/equipment/lighter_burn")
+local Ignition = require("randomforge/equipment/lighter_ignition")
 
 local M = {}
 local projectile_prefab = "rf_lighter_lunar_projectile"
@@ -70,6 +71,16 @@ function M.InstallItem(item)
         return
     end
     item._rf_lighter_combat_installed = true
+    local weapon = item.components.weapon
+    local native_attack = weapon.onattack
+    if native_attack ~= nil then
+        weapon:SetOnAttack(function(inst, attacker, target, ...)
+            if target ~= nil and target == inst._rf_lighter_elemental_target then
+                return Ignition.ProtectAttack(native_attack, inst, attacker, target, ...)
+            end
+            return native_attack(inst, attacker, target, ...)
+        end)
+    end
     local last_owner
     item:ListenForEvent("onputininventory", function(inst, owner)
         if owner ~= last_owner then
@@ -159,13 +170,19 @@ local function install_attack(player)
                 and (event.damageresolved or 0) > 0
             then
                 hit = true
+                if valid_enemy and (affinity == "lunar" or affinity == "shadow") then
+                    item._rf_lighter_elemental_target = target
+                end
             end
         end
         player:ListenForEvent("onhitother", capture)
         local previous_impact = item._rf_lighter_impact
+        local previous_elemental_target = item._rf_lighter_elemental_target
         item._rf_lighter_impact = shot
+        item._rf_lighter_elemental_target = nil
         local ok, result = pcall(original, self, target, item, projectile, ...)
         item._rf_lighter_impact = previous_impact
+        item._rf_lighter_elemental_target = previous_elemental_target
         player:RemoveEventCallback("onhitother", capture)
         if not ok then
             error(result, 0)

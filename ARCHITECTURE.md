@@ -11,6 +11,7 @@
 | 首领猎迹和装备悬停 | `scripts/randomforge/history/boss_history.lua` 负责战斗结算，`history_data.lua` 管履历格式，界面从 `scripts/randomforge/presentation/native_hover.lua` 调用 `tooltip.lua`。 |
 | 旺达警钟草稿 | `components/rf_borrowed_time.lua` 处理受击与暂缓老化，`scripts/randomforge/equipment/borrowed_time_rules.lua` 管数值及同步单位，`presentation/borrowed_time_hud.lua` 显示头顶小钟。图集由 `modmain.lua` 注册。 |
 | 薇洛的打火机 | `scripts/randomforge/crafting/lighter_recipe.lua` 登记暗影操控器配方。战斗、燃料、灼烧、伯尼和装备状态分别见 `scripts/randomforge/equipment/` 下的 `willow_lighter.lua`、`lighter_fuel.lua`、`lighter_burn.lua`、`lighter_bernie.lua`、`lighter_state.lua`，数值见同目录的 `lighter_rules.lua`。魔术帽暗影特效见 `scripts/randomforge/presentation/lighter_aura.lua`，攻击效果见 `scripts/randomforge/presentation/lighter_effects.lua` 与 `scripts/prefabs/rf_lighter_fx.lua`，原物复铸见 `scripts/randomforge/refinement/reforge_equipment.lua`。 |
+| 亮茄与虚空装备 | `equipment/endgame_sets.lua` 注册玩家状态，`endgame_set_loadout.lua` 读取装备资格，`endgame_set_rules.lua` 管品质参数。各件独立被动、血盾和追伤的结算见下节。 |
 | 温蒂的花冠 | `crafting/wreath_recipe.lua` 注册魔法二本配方，原版配方继续生成普通服装。只有带锻造身份的花冠由 `equipment/wraith_wreath.lua` 接入护甲、阿比盖尔加成与天气效果。数值见 `wreath_rules.lua`，护罩见 `wreath_shield.lua`，暗影外观见 `presentation/wreath_aura.lua`。暗影亲和使用普攻和减伤，月亮亲和使用位面伤害、防御与共享印记。印记逻辑见 `equipment/wreath_lunar_mark.lua`，由 `prefabs/rf_wreath_lunar_mark.lua` 承载原版减益组件。 |
 | 月晷草稿 | `scripts/randomforge/meteors/survey_actions.lua` 管动作和 RPC，`survey.lua` 负责观测及扣料，`components/rf_meteor_survey_receipt.lua` 保存上次结果，`screens/rf_meteor_survey.lua` 和 `presentation/meteor_survey_map.lua` 显示坐标与图标。 |
 
@@ -23,6 +24,35 @@
 - **装备存档。** `rf_identity` 校验记录及规则标记。变更时核对旧记录、玉佩还原和原生升级，对未知记录保留隔离逻辑。以 `quality_rules.lua` 的接受条件和 `reforge.lua` 的恢复入口为准。
 - **显示快照。** `prefabs/rf_display_state.lua` 声明的网络字段，和 `presentation/display_state.lua` 的写入与读取、`tooltip.lua` 的格式化共同生效。普通伤害、普通防护、位面防护、位面伤害和未缩放防护是独立数值。外观 ID 由 `fx_profiles.lua` 显式定义，已有编号继续指向同一装备。
 - **战斗打火机。** 两种配方共用原版 `lighter` 和原版皮肤池。暗影操控器配方在制作时写入身份，已有合法身份的打火机继续按战斗版加载。精炼记录由打火机的伤害入口结算位面加成。归零、落地和转手会使旧的弹体与燃料周期内的连击失效。空机存档在载入各组件之前识别身份，以保留本体。复燃重建点火组件并恢复原版技能表现。持用和落地时调用魔术帽原生 `tophat_shadow_fx`，命中特效使用 `anim/rf_lighter_visuals.zip` 和 `sound/wyrdsmith_lighter.fev/.fsb`。
+
+## 亮茄与虚空装备
+
+表内未标目录的 Lua 文件位于 `wyrdsmith/scripts/randomforge/equipment/`，`presentation/` 与 `scripts/components/` 按表中路径定位。
+
+| 要改的内容 | 文件 |
+| --- | --- |
+| 虚空风帽回场加速 | `voidcloth_hat_trait.lua` |
+| 虚空长袍的连续来袭判定 | `voidcloth_armor_trait.lua` |
+| 虚空镰刀的低血增伤与连击层数 | `voidcloth_scythe_trait.lua` |
+| 当前生命、抵押上限、盾量与返还 | `voidcloth_shield.lua`，由 `scripts/components/rf_vitality.lua` 协调生命上限 |
+| 旺达的年龄伤害与恢复上限 | `wanda_endgame_age.lua` 在警钟前扣盾，`wanda_age_damage_queue.lua` 按实际扣除的整年追踪每次敌袭。亮茄头盔累计同一次命中各帧的失血，首次扣血才触发清层。剩余年龄伤害结算后才可用亮茄头盔反击回复。年龄百分比使用未抵押上限，年龄治疗按抵押后上限截断 |
+| 亮茄头盔的受伤后还击回血 | `lunarplant_hat_trait.lua` |
+| 亮茄甲和荆棘甲的重击减免 | `lunarplant_armor_trait.lua` |
+| 亮茄剑的理智增伤 | `lunarplant_sword_trait.lua` |
+| 亮茄计次、计时储备及兑现回理智 | `lunarplant_followup.lua` |
+| 两种追伤比例的预估与选择 | `endgame_followup_damage.lua` |
+| 服务端装备资格、穿脱和战斗入口 | `endgame_set_loadout.lua`、`endgame_sets.lua`、`endgame_set_incoming.lua`、`endgame_set_outgoing.lua` |
+| 品质曲线和悬停文案 | `endgame_set_rules.lua`、`presentation/endgame_set_tooltip.lua` |
+
+从 `modmain.lua` 的玩家注册进入。装备身份沿用现有 `coverage_specials` 标记，头甲联动按品质较低的那件结算。普通和粗糙档保留原生机制。强度仍由原有装备属性链处理。
+
+敌袭先经原版装备吸收与位面防御，再进防具被动与血盾。全额吸收时调用骨甲原生特效。溢出伤害沿用原版扣血，真实生命减少时清空镰刀层数。血盾以未抵押的有效生命上限为基线。消耗护盾返还对应上限，当前生命沿用实际值。换装失去资格、暂态过期和重新载入都会解除抵押。
+
+虚空风帽的待触发加速、亮茄头盔待回的损血与虚空长袍已蓄的减伤随装备失效。穿回同一件或换成同档的另一件，玩家侧冷却仍在，新的受击重新积累状态。营火按环境伤害处理。有效敌袭中，血盾抵押返还由本次原生生命事件同步。全挡仍保留原来的受击红边和骨甲特效。
+
+`endgame_set_outgoing.lua` 通过 `Combat:DoAttack` 和已结算的主命中识别叠层、买盾和追伤。追伤比算后沿原版受击入口结算一次，使用武器履历来源，并在实际扣除目标生命后消费储备。追伤储备与镰刀层数都属于战斗暂态。
+
+用 `lua5.1 tests/endgame_sets.lua` 检查混档、身份隔离、血盾账目、镰刀上限和齐装文案。用 `lua5.1 tests/endgame_combat.lua` 检查通用受击链，用 `lua5.1 tests/wanda_endgame_age.lua` 检查旺达按帧扣血、归因和恢复。原生战斗回归在隔离世界用原版、上一个版本和候选版比较固定的命中节奏及伤害包。完整验收还需要观察真实首领攻防、骨甲特效和客户端悬停。
 
 ## 现世神兵录
 

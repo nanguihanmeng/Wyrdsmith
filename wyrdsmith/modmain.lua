@@ -18,6 +18,8 @@ local Upgrade = G.require("randomforge/equipment/upgrade_identity")
 local Cosmetics = G.require("randomforge/presentation/cosmetics")
 local CoverageEffect = G.require("randomforge/equipment/coverage_effect")
 local Wreath = G.require("randomforge/equipment/wraith_wreath")
+local EndgameSets = G.require("randomforge/equipment/endgame_sets")
+local ShieldBloodOverlay = G.require("randomforge/presentation/voidcloth_shield_blood_overlay")
 local Lighter = G.require("randomforge/equipment/willow_lighter")
 local LighterRecipe = G.require("randomforge/crafting/lighter_recipe")
 local WreathRecipe = G.require("randomforge/crafting/wreath_recipe")
@@ -109,6 +111,7 @@ RegisterRefinementActions(G, Reforge, MeteorRefine, {
     GetModRPC = GetModRPC,
 })
 AddPrefabPostInit("player_classified", function(inst)
+    ShieldBloodOverlay.InstallClassified(inst)
     inst.rf_borrowed_window = G.net_byte(inst.GUID, "rf_borrowed_time.window", "rf_borrowed_time_windowdirty")
     if not G.TheWorld.ismastersim then
         inst:ListenForEvent("rf_borrowed_time_windowdirty", function(classified)
@@ -278,6 +281,7 @@ AddPlayerPostInit(function(player)
     if not G.TheWorld.ismastersim then
         return
     end
+    ShieldBloodOverlay.InstallPlayer(player)
     player:AddComponent("rf_meteor_survey_receipt")
     Cosmetics.InstallPlayer(player)
     MeteorRefine.InstallPlayer(player)
@@ -291,6 +295,7 @@ AddPlayerPostInit(function(player)
     end
     if player.components.health ~= nil and player.components.inventory ~= nil then
         player:AddComponent("rf_vitality")
+        EndgameSets.Install(player)
     end
     player:ListenForEvent("builditem", function(_, data)
         local item = data and data.item
@@ -327,6 +332,7 @@ if not G.TheNet:IsDedicated() then
     Assets[#Assets + 1] = Asset("ANIM", "anim/cookbook_newrecipe.zip")
     AddClassPostConstruct("widgets/controls", G.require("randomforge/presentation/borrowed_time_hud"))
     AddClassPostConstruct("widgets/controls", ControllerInfo.InstallControls)
+    AddClassPostConstruct("widgets/bloodover", ShieldBloodOverlay.InstallWidget)
     AddClassPostConstruct("widgets/inventorybar", ControllerInfo.InstallInventory)
     AddClassPostConstruct("components/builder_replica", Terminal.InstallReplica)
     AddClassPostConstruct("widgets/redux/craftingmenu_ingredients", Terminal.InstallIngredientWidget)
