@@ -28,7 +28,9 @@ function M.Install(player, state)
         Shield.Refresh(state.shield, vitality, gear.void_pair, now, true)
         damage = LunarArmor.Reduce(state.lunar_armor, damage, maximum, gear.lunar_body, now)
         damage = VoidArmor.Reduce(state.void_armor, damage, maximum, gear.void_body, now)
-        return Shield.Absorb(state.shield, player, vitality, damage, now, true)
+        local remaining = Shield.Absorb(state.shield, player, vitality, damage, now, true)
+        state.shield_blocked_hit = damage > 0 and remaining == 0
+        return remaining
     end
 
     local function on_health_loss(amount)
@@ -51,10 +53,11 @@ function M.Install(player, state)
 
     VoidHat.Listen(player, state.void_hat, is_enemy)
     combat.GetAttacked_Internal = function(self, attacker, ...)
-        local previous = current_hit
+        local previous, previous_block = current_hit, state.shield_blocked_hit
         current_hit = is_enemy(player, attacker) and { attacker = attacker } or nil
+        state.shield_blocked_hit = nil
         local ok, result = pcall(attacked, self, attacker, ...)
-        current_hit = previous
+        current_hit, state.shield_blocked_hit = previous, previous_block
         if not ok then
             error(result, 0)
         end
