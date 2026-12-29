@@ -113,7 +113,7 @@ function BorrowedTime:EndWindow(release)
         self.window_sync = nil
     end
     if release and deferred > 0 and not self.inst.components.health:IsDead() then
-        self.inst.components.oldager:OnTakeDamage(-deferred / TUNING.OLDAGE_HEALTH_SCALE, false, "rf_borrowed_time")
+        self.inst.components.oldager:OnTakeDamage(-deferred / TUNING.OLDAGE_HEALTH_SCALE, false, Rules.debt_cause)
     end
     self:Publish()
 end

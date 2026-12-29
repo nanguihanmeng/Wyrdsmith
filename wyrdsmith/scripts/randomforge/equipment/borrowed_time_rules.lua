@@ -1,5 +1,6 @@
 return {
     prefab = "pocketwatch_weapon",
+    debt_cause = "rf_borrowed_time",
     trigger_age = 77,
     cooldown = 40,
     heal_refund = 8,
