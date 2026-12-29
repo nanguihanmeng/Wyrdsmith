@@ -35,6 +35,7 @@
 | 虚空长袍的连续来袭判定 | `voidcloth_armor_trait.lua` |
 | 虚空镰刀的低血增伤与连击层数 | `voidcloth_scythe_trait.lua` |
 | 当前生命、抵押上限、盾量与返还 | `voidcloth_shield.lua`，由 `scripts/components/rf_vitality.lua` 协调生命上限 |
+| 旺达的年龄伤害与恢复上限 | `wanda_endgame_age.lua`，在警钟前扣盾并追踪原版年龄队列中的敌袭。年龄百分比使用未抵押上限，原版年龄治疗按抵押后上限截断 |
 | 亮茄头盔的受伤后还击回血 | `lunarplant_hat_trait.lua` |
 | 亮茄甲和荆棘甲的重击减免 | `lunarplant_armor_trait.lua` |
 | 亮茄剑的理智增伤 | `lunarplant_sword_trait.lua` |

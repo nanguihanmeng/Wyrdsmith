@@ -5,6 +5,7 @@ local VoidArmor = require("randomforge/equipment/voidcloth_armor_trait")
 local VoidHat = require("randomforge/equipment/voidcloth_hat_trait")
 local Shield = require("randomforge/equipment/voidcloth_shield")
 local Scythe = require("randomforge/equipment/voidcloth_scythe_trait")
+local WandaAge = require("randomforge/equipment/wanda_endgame_age")
 local M = {}
 
 local function is_enemy(player, attacker)
@@ -20,6 +21,34 @@ function M.Install(player, state)
     local vitality = player.components.rf_vitality
     local attacked, delta, modifier = combat.GetAttacked_Internal, health.DoDelta, health.deltamodifierfn
     local current_hit, active_delta
+
+    local function reduce_damage(damage)
+        local gear, now = Loadout.Read(player.components.inventory), GetTime()
+        local maximum = vitality:GetUnreservedMax()
+        Shield.Refresh(state.shield, vitality, gear.void_pair, now, true)
+        damage = LunarArmor.Reduce(state.lunar_armor, damage, maximum, gear.lunar_body, now)
+        damage = VoidArmor.Reduce(state.void_armor, damage, maximum, gear.void_body, now)
+        return Shield.Absorb(state.shield, player, vitality, damage, now, true)
+    end
+
+    local function on_health_loss(amount)
+        if health:IsDead() then
+            return
+        end
+        local gear = Loadout.Read(player.components.inventory)
+        local now = GetTime()
+        Scythe.Clear(state.scythe)
+        if gear.lunar_head > 2 then
+            LunarHat.OnDamage(state.lunar_hat, amount, now)
+        end
+        VoidHat.OnDamage(state.void_hat, gear.void_head, now)
+    end
+
+    local aging = player.prefab == "wanda"
+        and WandaAge.Install(player, vitality, function(afflicter)
+            return active_delta ~= nil and active_delta.attacker == afflicter
+        end, reduce_damage, on_health_loss)
+
     VoidHat.Listen(player, state.void_hat, is_enemy)
     combat.GetAttacked_Internal = function(self, attacker, ...)
         local previous = current_hit
@@ -47,14 +76,8 @@ function M.Install(player, state)
         if not ok then
             error(result, 0)
         end
-        if is_direct_hit and self.currenthealth < before and not self:IsDead() then
-            local gear = Loadout.Read(player.components.inventory)
-            local now = GetTime()
-            Scythe.Clear(state.scythe)
-            if gear.lunar_head > 2 then
-                LunarHat.OnDamage(state.lunar_hat, before - self.currenthealth, now)
-            end
-            VoidHat.OnDamage(state.void_hat, gear.void_head, now)
+        if not aging and is_direct_hit and self.currenthealth < before then
+            on_health_loss(before - self.currenthealth)
         end
         return result
     end
@@ -62,7 +85,7 @@ function M.Install(player, state)
         if modifier ~= nil then
             amount = modifier(inst, amount, ...)
         end
-        if amount >= 0 or active_delta == nil then
+        if amount >= 0 or active_delta == nil or aging then
             return amount
         end
         -- The native per-hit cap runs later. Clamp before purchasing protection
@@ -71,12 +94,7 @@ function M.Install(player, state)
         if health.maxdamagetakenperhit ~= nil and not health._ignore_maxdamagetakenperhit then
             damage = math.min(damage, -health.maxdamagetakenperhit)
         end
-        local gear, now = Loadout.Read(player.components.inventory), GetTime()
-        local maximum = vitality:GetUnreservedMax()
-        Shield.Refresh(state.shield, vitality, gear.void_pair, now, true)
-        damage = LunarArmor.Reduce(state.lunar_armor, damage, maximum, gear.lunar_body, now)
-        damage = VoidArmor.Reduce(state.void_armor, damage, maximum, gear.void_body, now)
-        return -Shield.Absorb(state.shield, player, vitality, damage, now, true)
+        return -reduce_damage(damage)
     end
 end
 
