@@ -33,23 +33,27 @@ function M.Install(player, state)
         return remaining
     end
 
-    local function on_health_loss(amount)
+    local function on_health_loss(amount, hit, continued)
         if health:IsDead() then
             return
         end
         local gear = Loadout.Read(player.components.inventory)
         local now = GetTime()
-        Scythe.Clear(state.scythe)
         if gear.lunar_head > 2 then
-            LunarHat.OnDamage(state.lunar_hat, amount, now)
+            LunarHat.OnDamage(state.lunar_hat, amount, now, hit, continued)
         end
-        VoidHat.OnDamage(state.void_hat, gear.void_head, now)
+        if not continued then
+            Scythe.Clear(state.scythe)
+            VoidHat.OnDamage(state.void_hat, gear.void_head, now)
+        end
     end
 
-    local aging = player.prefab == "wanda"
-        and WandaAge.Install(player, vitality, function(afflicter)
+    local aging
+    if player.prefab == "wanda" then
+        aging, state.lunar_hat.can_recover = WandaAge.Install(player, vitality, function(afflicter)
             return active_delta ~= nil and active_delta.attacker == afflicter
         end, reduce_damage, on_health_loss)
+    end
 
     VoidHat.Listen(player, state.void_hat, is_enemy)
     combat.GetAttacked_Internal = function(self, attacker, ...)
