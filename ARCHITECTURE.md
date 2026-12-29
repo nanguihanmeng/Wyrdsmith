@@ -35,7 +35,7 @@
 | 虚空长袍的连续来袭判定 | `voidcloth_armor_trait.lua` |
 | 虚空镰刀的低血增伤与连击层数 | `voidcloth_scythe_trait.lua` |
 | 当前生命、抵押上限、盾量与返还 | `voidcloth_shield.lua`，由 `scripts/components/rf_vitality.lua` 协调生命上限 |
-| 旺达的年龄伤害与恢复上限 | `wanda_endgame_age.lua`，在警钟前扣盾并追踪原版年龄队列中的敌袭。年龄百分比使用未抵押上限，原版年龄治疗按抵押后上限截断 |
+| 旺达的年龄伤害与恢复上限 | `wanda_endgame_age.lua` 在警钟前扣盾，`wanda_age_damage_queue.lua` 按实际扣除的整年追踪每次敌袭。亮茄头盔累计同一次命中各帧的失血，首次扣血才触发清层。剩余年龄伤害结算后才可用亮茄头盔反击回复。年龄百分比使用未抵押上限，年龄治疗按抵押后上限截断 |
 | 亮茄头盔的受伤后还击回血 | `lunarplant_hat_trait.lua` |
 | 亮茄甲和荆棘甲的重击减免 | `lunarplant_armor_trait.lua` |
 | 亮茄剑的理智增伤 | `lunarplant_sword_trait.lua` |
@@ -52,7 +52,7 @@
 
 `endgame_set_outgoing.lua` 通过 `Combat:DoAttack` 和已结算的主命中识别叠层、买盾和追伤。追伤比算后沿原版受击入口结算一次，使用武器履历来源，并在实际扣除目标生命后消费储备。追伤储备与镰刀层数都属于战斗暂态。
 
-用 `lua5.1 tests/endgame_sets.lua` 检查混档、身份隔离、血盾账目、镰刀上限和齐装文案。原生战斗回归在隔离世界用原版、上一个版本和候选版比较固定的命中节奏及伤害包。完整验收还需要观察真实首领攻防、骨甲特效和客户端悬停。
+用 `lua5.1 tests/endgame_sets.lua` 检查混档、身份隔离、血盾账目、镰刀上限和齐装文案。用 `lua5.1 tests/endgame_combat.lua` 检查通用受击链，用 `lua5.1 tests/wanda_endgame_age.lua` 检查旺达按帧扣血、归因和恢复。原生战斗回归在隔离世界用原版、上一个版本和候选版比较固定的命中节奏及伤害包。完整验收还需要观察真实首领攻防、骨甲特效和客户端悬停。
 
 ## 现世神兵录
 
