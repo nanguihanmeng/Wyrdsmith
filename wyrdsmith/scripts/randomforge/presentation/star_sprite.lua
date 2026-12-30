@@ -48,10 +48,10 @@ function M.Resize(group, pool, clip, count)
     end
 end
 
-function M.Follow(inst, group, x, y, depth)
+function M.Follow(inst, group, x, y, depth, anchor)
     -- FollowSymbol's optional final argument selects a symbol instance.
     -- The layer is instead set on the follower's AnimState.
-    inst.Follower:FollowSymbol(group.owner.GUID, group.anchor, x, y, 0, true)
+    inst.Follower:FollowSymbol(group.owner.GUID, anchor or group.anchor, x, y, 0, true)
     inst.AnimState:SetFinalOffset(depth >= 0 and 2 or -2)
 end
 

@@ -39,7 +39,7 @@ local function ground_position(profile, progress, angle, lane)
     return math.cos(angle) * radius, profile.height * (0.20 + progress * 0.95) + depth * profile.bob, depth
 end
 
-local function update_lane(group, pool, seconds, gems, x0, y0, z0)
+local function update_lane(group, pool, seconds, gems, x0, y0, z0, anchor)
     local ground = x0 ~= nil
     local orbit = group.profile.ground
     local speed = ground and TURN / orbit.period or 1.55
@@ -56,7 +56,7 @@ local function update_lane(group, pool, seconds, gems, x0, y0, z0)
             inst.AnimState:SetFinalOffset(depth >= 0 and 2 or -2)
         else
             x, y, depth = held_position(group, progress, angle, lane)
-            Sprite.Follow(inst, group, x, y, depth)
+            Sprite.Follow(inst, group, x, y, depth, anchor)
         end
         local size = (gems and 0.80 or 0.46) * (ground and 1 or group.profile.grip.size)
         Sprite.Star(
@@ -69,13 +69,33 @@ local function update_lane(group, pool, seconds, gems, x0, y0, z0)
     end
 end
 
+local function parry_anchor(group)
+    local anchor = group.profile.grip.parry_anchor
+    if anchor == nil then
+        return nil
+    end
+    local anim = group.owner.AnimState
+    -- The native shield parry clips contain swap_shield. Idle and run
+    -- draw the held shield using lantern_overlay.
+    if
+        anim:IsCurrentAnimation("shieldparry_pre")
+        or anim:IsCurrentAnimation("shieldparry_loop")
+        or anim:IsCurrentAnimation("shieldparryblock")
+        or anim:IsCurrentAnimation("shieldparry_pst")
+    then
+        return anchor
+    end
+end
+
 function M.Update(group, seconds)
-    local x, y, z
+    local x, y, z, anchor
     if group.kind == "ground" then
         x, y, z = group.item.Transform:GetWorldPosition()
+    else
+        anchor = parry_anchor(group)
     end
-    update_lane(group, group.gems, seconds, true, x, y, z)
-    update_lane(group, group.sparks, seconds, false, x, y, z)
+    update_lane(group, group.gems, seconds, true, x, y, z, anchor)
+    update_lane(group, group.sparks, seconds, false, x, y, z, anchor)
 end
 
 return M

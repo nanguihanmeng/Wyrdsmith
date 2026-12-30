@@ -54,7 +54,7 @@ function CreateEntity()
             inst.Follower = {
                 FollowSymbol = function(_, _, anchor, x, y, _, _, _, index)
                     assert(anchor ~= nil and index == nil and math.abs(x) < 180 and math.abs(y) < 400)
-                    inst.follow_x, inst.follow_y = x, y
+                    inst.follow_x, inst.follow_y, inst.follow_anchor = x, y, anchor
                 end,
             }
         end,
@@ -137,6 +137,25 @@ assert(Render.GroupCount() == 0 and sprite_count() == 0 and Render.ticker == nil
 local watch = new_group("watch", "pocketwatch_weapon", "weapon", "weapon", "swap_object")
 Render.RefreshBudget()
 assert(watch.gems[#watch.gems].follow_y > watch.gems[1].follow_y, "watch hangs below the hand")
-assert(Profiles.Get("wathgrithr_shield").grip.anchor == "swap_shield")
+Render.Reset()
+
+local shield = new_group("shield", "wathgrithr_shield", "weapon", "weapon", "lantern_overlay")
+local pose = "idle"
+shield.owner.AnimState = {
+    IsCurrentAnimation = function(_, name)
+        return name == pose
+    end,
+}
+Render.RefreshBudget()
+local shield_star = shield.gems[1]
+assert(shield_star.follow_anchor == "lantern_overlay")
+for _, animation in ipairs({ "shieldparry_pre", "shieldparry_loop", "shieldparryblock", "shieldparry_pst" }) do
+    pose = animation
+    shield.task.Run()
+    assert(shield_star.follow_anchor == "swap_shield")
+end
+pose = "idle"
+shield.task.Run()
+assert(shield_star.follow_anchor == "lantern_overlay" and shield.gems[1] == shield_star)
 Render.Reset()
 print("Ultimate weapon, helmet and body constellations passed lifecycle and sprite budgets.")

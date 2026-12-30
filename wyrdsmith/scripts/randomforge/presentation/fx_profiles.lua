@@ -30,7 +30,7 @@ local GROUND_ARMOR = {
 local list = {}
 
 -- Grip geometry shares the native symbol origin. The watch's native strike
--- FX uses (15, 70), and the shield replaces swap_shield on the other arm.
+-- FX uses (15, 70). The shield's idle and parry symbols differ.
 local GRIP = {
     polearm = { tail_y = 56, spread = 1, size = 1, curve = 2 },
     blade = { tail_y = 20, spread = 1, size = 1, curve = 2 },
@@ -40,7 +40,14 @@ local GRIP = {
     whip = { tail_y = 15, spread = 0.9, size = 0.9, curve = 2 },
     watch = { tail_y = -13, spread = 0.72, size = 0.77, curve = 1 },
     boomerang = { tail_y = 17, spread = 0.78, size = 0.79, curve = 1 },
-    shield = { tail_y = 72, spread = 1.12, size = 0.88, curve = 1, anchor = "swap_shield" },
+    shield = {
+        tail_y = 72,
+        spread = 1.12,
+        size = 0.88,
+        curve = 1,
+        anchor = "lantern_overlay",
+        parry_anchor = "swap_shield",
+    },
 }
 
 local function weapon(id, prefab, grip, reach, radius, tip_x, ground_shape)
