@@ -1,24 +1,11 @@
--- D82/D83 ultimate FX prefabs.
---
--- rf_ultimate_hitfx: the original brief, silent hit flash (networked, transient).
--- rf_ultimate_fxcarrier: a tiny networked carrier holding *only* owner/profile
--- variables. Every visible orb, tail and armour glint is created locally by
--- randomforge/presentation/glint_render with CreateEntity and never sent over the network.
---
--- Lifecycle: the server owns the .3s removal of the networked hit FX. A client
--- only fades its local animation to alpha 0 and cancels its local fade task; it
--- must never Remove() a networked entity.
---
--- Native resources:
---   anim/wortox_soul_ball.zip  -- idle_loop, referenced by prefabs/wortox_soul.lua
---   anim/carnival_sparkle.zip  -- sparkle, used for the tail and armour points
--- The soul animation is tinted warm gold; no compiled asset is fabricated.
+-- The hit flash uses the native sparkle. The worn and ground constellations
+-- are created locally by glint_render from the carrier's profile IDs.
 
 local Render = require("randomforge/presentation/glint_render")
 
 local assets = {
     Asset("ANIM", "anim/carnival_sparkle.zip"),
-    Asset("ANIM", "anim/wortox_soul_ball.zip"),
+    Asset("ANIM", "anim/rf_constellation.zip"),
 }
 
 local function fx_base()

@@ -1,0 +1,135 @@
+package.path = "wyrdsmith/scripts/?.lua;" .. package.path
+
+local Profiles = require("randomforge/presentation/fx_profiles")
+local Render = require("randomforge/presentation/glint_render")
+local now, live = 0, {}
+
+function GetTime()
+    return now
+end
+
+local function noop() end
+
+function CreateEntity()
+    local inst = { GUID = #live + 1, distance = 0 }
+    function inst:IsValid()
+        return not self.removed
+    end
+    function inst:Remove()
+        assert(not self.removed, "removed twice")
+        self.removed = true
+    end
+    function inst:HasTag(tag)
+        return tag == "playerghost" and self.ghost == true
+    end
+    function inst:GetDistanceSqToInst()
+        return self.distance ^ 2
+    end
+    function inst:DoPeriodicTask(_, update)
+        return {
+            Run = update,
+            Cancel = function(task)
+                task.canceled = true
+            end,
+        }
+    end
+    inst.AddTag = noop
+    inst.entity = {
+        IsVisible = function()
+            return not inst.hidden
+        end,
+        SetParent = noop,
+        AddTransform = function()
+            inst.Transform = {
+                GetWorldPosition = function()
+                    return 100, 0, 200
+                end,
+                SetPosition = function(_, x, y, z)
+                    assert(inst.Follower == nil)
+                    assert(math.abs(x - 100) < 2 and y >= 0 and math.abs(z - 200) < 2)
+                end,
+            }
+        end,
+        AddFollower = function()
+            inst.Follower = {
+                FollowSymbol = function(_, _, anchor, x, y, _, _, _, index)
+                    assert(anchor ~= nil and index == nil and math.abs(x) < 180 and math.abs(y) < 400)
+                    inst.follow_x, inst.follow_y = x, y
+                end,
+            }
+        end,
+        AddAnimState = function()
+            inst.AnimState = {
+                SetBank = noop,
+                SetBuild = noop,
+                PlayAnimation = noop,
+                Pause = noop,
+                SetFinalOffset = noop,
+                SetLightOverride = noop,
+                SetBloomEffectHandle = noop,
+                SetFrame = noop,
+                SetScale = noop,
+                SetMultColour = noop,
+            }
+        end,
+    }
+    live[#live + 1] = inst
+    return inst
+end
+
+local function new_group(key, prefab, kind, slot, anchor)
+    local group =
+        { key = key, profile = assert(Profiles.Get(prefab)), kind = kind, phase = 0, slot = slot, anchor = anchor }
+    if kind == "ground" then
+        group.item = CreateEntity()
+        group.item.entity:AddTransform()
+    else
+        group.owner = CreateEntity()
+    end
+    Render.groups[key] = group
+    return group
+end
+
+local function sprite_count()
+    local count = 0
+    for _, inst in ipairs(live) do
+        if inst.AnimState and inst:IsValid() then
+            assert(not inst.persists and inst.Network == nil)
+            count = count + 1
+        end
+    end
+    return count
+end
+
+ThePlayer = CreateEntity()
+TheWorld = CreateEntity()
+local weapon = new_group("weapon", "voidcloth_scythe", "weapon", "weapon", "swap_object")
+local helm = new_group("head", "voidclothhat", "armor", "head", "headbase_hat")
+local armor = new_group("body", "armorwood", "armor", "body", "swap_body")
+local ground = new_group("ground", "spear", "ground")
+Render.RefreshBudget()
+assert(#weapon.gems == 10 and #helm.links == 6 and #armor.links == 7 and #ground.gems == 6)
+assert(weapon.gems[1].Follower and ground.gems[1].Follower == nil)
+assert(Render.ActiveCount() == 4 and sprite_count() <= 112)
+
+local star = weapon.gems[1]
+local start_x, start_y = star.follow_x, star.follow_y
+now = 1
+weapon.task.Run()
+assert(star.follow_x ~= start_x or star.follow_y ~= start_y)
+for i = 1, 5 do
+    local extra = new_group("extra" .. i, "spear", "weapon", "weapon", "swap_object")
+    extra.owner.distance = i
+end
+local culled_star = weapon.gems[10]
+Render.RefreshBudget()
+assert(Render.ActiveCount() == 8 and sprite_count() <= 112 and not culled_star:IsValid())
+assert(weapon.gems[1] == star and #weapon.gems == 5)
+
+helm.owner.ghost = true
+local removed_link, old_task = helm.links[1], helm.task
+old_task.Run()
+assert(not removed_link:IsValid() and old_task.canceled and not helm.active)
+Render.Reset()
+assert(Render.GroupCount() == 0 and sprite_count() == 0 and Render.ticker == nil)
+print("Ultimate weapon, helmet and body constellations passed lifecycle and sprite budgets.")
