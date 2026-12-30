@@ -53,7 +53,7 @@ function CreateEntity()
         AddFollower = function()
             inst.Follower = {
                 FollowSymbol = function(_, _, anchor, x, y, _, _, _, index)
-                    assert(anchor ~= nil and index == nil and math.abs(x) < 330 and math.abs(y) < 400)
+                    assert(anchor ~= nil and index == nil and math.abs(x) < 180 and math.abs(y) < 400)
                     inst.follow_x, inst.follow_y = x, y
                 end,
             }
@@ -107,8 +107,8 @@ local weapon = new_group("weapon", "voidcloth_scythe", "weapon", "weapon", "swap
 local helm = new_group("head", "voidclothhat", "armor", "head", "headbase_hat")
 local armor = new_group("body", "armorwood", "armor", "body", "swap_body")
 Render.RefreshBudget()
-assert(#weapon.gems == 10 and #helm.links == 6 and #armor.links == 8 and #armor.wings == 36 and #armor.wing_links == 12)
-assert(weapon.gems[1].Follower and Render.ActiveCount() == 3 and sprite_count() <= Render.sprite_limit)
+assert(#weapon.gems == 10 and #helm.links == 6 and #armor.gems == 14 and #armor.sparks == 8 and #armor.links == 8)
+assert(weapon.gems[1].Follower and Render.ActiveCount() == 3 and sprite_count() == 80)
 
 local star = weapon.gems[1]
 local start_x, start_y = star.follow_x, star.follow_y
@@ -122,7 +122,7 @@ end
 local culled_star = weapon.gems[10]
 local ground = new_group("ground", "spear", "ground")
 Render.RefreshBudget()
-assert(Render.ActiveCount() == 7 and sprite_count() <= Render.sprite_limit and not culled_star:IsValid())
+assert(Render.ActiveCount() == 8 and sprite_count() <= Render.sprite_limit and not culled_star:IsValid())
 assert(weapon.gems[1] == star and #weapon.gems == 5)
 assert(ground.gems[1].Follower == nil)
 
@@ -130,9 +130,9 @@ helm.owner.ghost = true
 local removed_link, old_task = helm.links[1], helm.task
 old_task.Run()
 assert(not removed_link:IsValid() and old_task.canceled and not helm.active)
-local wing = armor.wings[1]
+local band_star = armor.gems[1]
 Render.Reset()
-assert(Render.GroupCount() == 0 and sprite_count() == 0 and Render.ticker == nil and not wing:IsValid())
+assert(Render.GroupCount() == 0 and sprite_count() == 0 and Render.ticker == nil and not band_star:IsValid())
 
 local watch = new_group("watch", "pocketwatch_weapon", "weapon", "weapon", "swap_object")
 Render.RefreshBudget()
