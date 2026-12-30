@@ -53,7 +53,7 @@ function CreateEntity()
         AddFollower = function()
             inst.Follower = {
                 FollowSymbol = function(_, _, anchor, x, y, _, _, _, index)
-                    assert(anchor ~= nil and index == nil and math.abs(x) < 250 and math.abs(y) < 400)
+                    assert(anchor ~= nil and index == nil and math.abs(x) < 330 and math.abs(y) < 400)
                     inst.follow_x, inst.follow_y = x, y
                 end,
             }

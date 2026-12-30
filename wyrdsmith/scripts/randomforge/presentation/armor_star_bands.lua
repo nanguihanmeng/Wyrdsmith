@@ -4,12 +4,13 @@ local M = {}
 local TURN = 2 * math.pi
 local BAND_TILT = { 53 * math.pi / 180, -58 * math.pi / 180 }
 local WING_BRIGHTNESS = 0.8
+local WING_COLORS = { { 0.64, 0.79, 1 }, { 0.54, 0.92, 1 }, { 0.79, 0.66, 1 } }
 -- In swap_body pixels. Each outline runs along the upper edge, around
 -- the tip and back along the lower edge, leaving the root open.
 local WING_OUTLINES = {
-    { { 75, -100 }, { 113, -132 }, { 165, -144 }, { 213, -124 }, { 176, -107 }, { 125, -109 }, { 88, -91 } },
-    { { 88, -86 }, { 132, -97 }, { 170, -76 }, { 191, -53 }, { 154, -60 }, { 123, -78 }, { 93, -76 } },
-    { { 89, -62 }, { 119, -64 }, { 143, -42 }, { 158, -11 }, { 129, -30 }, { 109, -48 }, { 84, -51 } },
+    { { 83, -104 }, { 132, -143 }, { 212, -161 }, { 291, -147 }, { 231, -121 }, { 163, -122 }, { 99, -98 } },
+    { { 99, -86 }, { 157, -105 }, { 221, -91 }, { 255, -55 }, { 199, -62 }, { 157, -83 }, { 105, -76 } },
+    { { 96, -62 }, { 136, -64 }, { 177, -39 }, { 209, 0 }, { 162, -20 }, { 125, -46 }, { 90, -51 } },
 }
 
 local function counts(density)
@@ -95,12 +96,18 @@ local function update_wings(group, seconds)
             local pulse = 0.5 + 0.5 * math.sin(seconds * 2.6 + wing + i * 1.8)
             local inst = group.wings[(wing - 1) * count + i]
             Sprite.Follow(inst, group, x, y, 0)
-            Sprite.Star(inst, 0.68 + 0.11 * pulse, (0.71 + 0.29 * pulse) * WING_BRIGHTNESS, i + wing + seconds * 0.14)
+            Sprite.Star(
+                inst,
+                0.68 + 0.11 * pulse,
+                (0.71 + 0.29 * pulse) * WING_BRIGHTNESS,
+                i + wing + seconds * 0.14,
+                WING_COLORS
+            )
         end
         for i = 1, links do
-            local segment = i == 1 and 1 or 4
+            local segment = i == 1 and 0.7 or 3.25
             a.x, a.y = wing_position(outline, segment, scale, offset)
-            b.x, b.y = wing_position(outline, segment + 1, scale, offset)
+            b.x, b.y = wing_position(outline, segment + 1.65, scale, offset)
             a.depth, b.depth = 0, 0
             Sprite.Thread(group.wing_links[(wing - 1) * links + i], group, a, b, 0.29 * WING_BRIGHTNESS)
         end
