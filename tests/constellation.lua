@@ -53,7 +53,7 @@ function CreateEntity()
         AddFollower = function()
             inst.Follower = {
                 FollowSymbol = function(_, _, anchor, x, y, _, _, _, index)
-                    assert(anchor ~= nil and index == nil and math.abs(x) < 180 and math.abs(y) < 400)
+                    assert(anchor ~= nil and index == nil and math.abs(x) < 250 and math.abs(y) < 400)
                     inst.follow_x, inst.follow_y = x, y
                 end,
             }
@@ -106,11 +106,9 @@ TheWorld = CreateEntity()
 local weapon = new_group("weapon", "voidcloth_scythe", "weapon", "weapon", "swap_object")
 local helm = new_group("head", "voidclothhat", "armor", "head", "headbase_hat")
 local armor = new_group("body", "armorwood", "armor", "body", "swap_body")
-local ground = new_group("ground", "spear", "ground")
 Render.RefreshBudget()
-assert(#weapon.gems == 10 and #helm.links == 6 and #armor.links == 7 and #ground.gems == 6)
-assert(weapon.gems[1].Follower and ground.gems[1].Follower == nil)
-assert(Render.ActiveCount() == 4 and sprite_count() <= 112)
+assert(#weapon.gems == 10 and #helm.links == 6 and #armor.links == 8 and #armor.wings == 36 and #armor.wing_links == 12)
+assert(weapon.gems[1].Follower and Render.ActiveCount() == 3 and sprite_count() <= Render.sprite_limit)
 
 local star = weapon.gems[1]
 local start_x, start_y = star.follow_x, star.follow_y
@@ -122,14 +120,23 @@ for i = 1, 5 do
     extra.owner.distance = i
 end
 local culled_star = weapon.gems[10]
+local ground = new_group("ground", "spear", "ground")
 Render.RefreshBudget()
-assert(Render.ActiveCount() == 8 and sprite_count() <= 112 and not culled_star:IsValid())
+assert(Render.ActiveCount() == 7 and sprite_count() <= Render.sprite_limit and not culled_star:IsValid())
 assert(weapon.gems[1] == star and #weapon.gems == 5)
+assert(ground.gems[1].Follower == nil)
 
 helm.owner.ghost = true
 local removed_link, old_task = helm.links[1], helm.task
 old_task.Run()
 assert(not removed_link:IsValid() and old_task.canceled and not helm.active)
+local wing = armor.wings[1]
 Render.Reset()
-assert(Render.GroupCount() == 0 and sprite_count() == 0 and Render.ticker == nil)
+assert(Render.GroupCount() == 0 and sprite_count() == 0 and Render.ticker == nil and not wing:IsValid())
+
+local watch = new_group("watch", "pocketwatch_weapon", "weapon", "weapon", "swap_object")
+Render.RefreshBudget()
+assert(watch.gems[#watch.gems].follow_y > watch.gems[1].follow_y, "watch hangs below the hand")
+assert(Profiles.Get("wathgrithr_shield").grip.anchor == "swap_shield")
+Render.Reset()
 print("Ultimate weapon, helmet and body constellations passed lifecycle and sprite budgets.")

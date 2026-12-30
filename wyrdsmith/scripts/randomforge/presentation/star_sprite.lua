@@ -55,9 +55,10 @@ function M.Follow(inst, group, x, y, depth)
     inst.AnimState:SetFinalOffset(depth >= 0 and 2 or -2)
 end
 
-function M.Star(inst, scale, alpha, hue)
+function M.Star(inst, scale, alpha, hue, palette)
+    palette = palette or PALETTE
     local first = math.floor(hue)
-    local a, b = PALETTE[first % #PALETTE + 1], PALETTE[(first + 1) % #PALETTE + 1]
+    local a, b = palette[first % #palette + 1], palette[(first + 1) % #palette + 1]
     local blend = hue - first
     local anim = inst.AnimState
     anim:SetScale(scale, scale, 1)

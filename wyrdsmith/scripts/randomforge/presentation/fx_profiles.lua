@@ -29,7 +29,21 @@ local GROUND_ARMOR = {
 
 local list = {}
 
-local function weapon(id, prefab, shape, reach, radius, tip_x)
+-- Grip geometry shares the native symbol origin. The watch's native strike
+-- FX uses (15, 70), and the shield replaces swap_shield on the other arm.
+local GRIP = {
+    polearm = { tail_y = 56, spread = 1, size = 1, curve = 2 },
+    blade = { tail_y = 20, spread = 1, size = 1, curve = 2 },
+    club = { tail_y = 18, spread = 1, size = 1, curve = 2 },
+    scythe = { tail_y = 40, spread = 1, size = 1, curve = 3 },
+    axe = { tail_y = 28, spread = 1, size = 1, curve = 3 },
+    whip = { tail_y = 15, spread = 0.9, size = 0.9, curve = 2 },
+    watch = { tail_y = -13, spread = 0.72, size = 0.77, curve = 1 },
+    boomerang = { tail_y = 17, spread = 0.78, size = 0.79, curve = 1 },
+    shield = { tail_y = 72, spread = 1.12, size = 0.88, curve = 1, anchor = "swap_shield" },
+}
+
+local function weapon(id, prefab, grip, reach, radius, tip_x, ground_shape)
     list[#list + 1] = {
         id = id,
         prefab = prefab,
@@ -37,7 +51,8 @@ local function weapon(id, prefab, shape, reach, radius, tip_x)
         reach = reach,
         radius = radius,
         tip_x = tip_x or 0,
-        ground = GROUND_WEAPON[shape],
+        grip = GRIP[grip],
+        ground = GROUND_WEAPON[ground_shape or grip],
     }
 end
 
@@ -71,7 +86,7 @@ weapon(12, "nightstick", "club", 233, 23)
 weapon(13, "ruins_bat", "club", 185, 29, 29)
 weapon(14, "shadow_battleaxe", "axe", 192, 26, 42)
 weapon(15, "whip", "whip", 161, 34)
-weapon(16, "pocketwatch_weapon", "blade", 90, 25, 17)
+weapon(16, "pocketwatch_weapon", "watch", -73, 29, 18, "blade")
 weapon(17, "wortox_nabbag", "club", 222, 34, 36)
 weapon(18, "boomerang", "boomerang", 87, 38, 24)
 weapon(19, "wathgrithr_shield", "shield", 123, 42, 36)

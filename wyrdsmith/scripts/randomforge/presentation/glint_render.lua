@@ -7,6 +7,7 @@ local State = require("randomforge/equipment/identity_state")
 
 local M = {
     active_limit = 8,
+    sprite_limit = 128,
     ground_limit = 3,
     max_distance_sq = Profiles.max_distance_sq,
     groups = {},
@@ -113,9 +114,13 @@ local function update_group(g)
     g.effect.Update(g, GetTime())
 end
 
+local function effect_for(g)
+    return g.profile.kind == "weapon" and Weapon or Armor
+end
+
 function M.Activate(g, density)
     if g.density ~= density then
-        g.effect = g.profile.kind == "weapon" and Weapon or Armor
+        g.effect = effect_for(g)
         g.effect.Resize(g, density)
         g.density = density
     end
@@ -171,20 +176,36 @@ function M.RefreshBudget()
         end
         return da < db
     end)
-    local selected = {}
-    -- Four full groups or eight half-density groups cost at most 112 sprites.
-    local density = #list > M.active_limit / 2 and 0.5 or 1
-    local limit = math.min(#list, M.active_limit)
-    for i = 1, limit do
-        selected[list[i]] = true
+    local selected, remaining = {}, M.sprite_limit
+    -- Give each nearby group its minimum before adding detail to the closest.
+    for i = 1, math.min(#list, M.active_limit) do
+        local g = list[i]
+        local cost = effect_for(g).SpriteCount(g, 0.5)
+        if cost > remaining then
+            break
+        end
+        selected[g] = 0.5
+        remaining = remaining - cost
+    end
+    for _, g in ipairs(list) do
+        if selected[g] then
+            local effect = effect_for(g)
+            local extra = effect.SpriteCount(g, 1) - effect.SpriteCount(g, 0.5)
+            if extra <= remaining then
+                selected[g] = 1
+                remaining = remaining - extra
+            end
+        end
     end
     for _, g in pairs(M.groups) do
         if not selected[g] then
             M.Suspend(g)
+        elseif g.active and g.density > selected[g] then
+            M.Activate(g, selected[g])
         end
     end
-    for i = 1, limit do
-        M.Activate(list[i], density)
+    for g, density in pairs(selected) do
+        M.Activate(g, density)
     end
     M.EnsureTicker()
 end
@@ -278,12 +299,13 @@ function M.RefreshCarrier(carrier)
         local id = ids[slot]
         local key = tostring(carrier.GUID) .. ":" .. slot
         local p = (id ~= nil and id > 0) and Profiles.ById(id) or nil
+        local anchor = p and p.grip and p.grip.anchor or anchors[slot]
         local g = M.groups[key]
         if p == nil then
             if g ~= nil then
                 M.DestroyGroup(g)
             end
-        elseif g == nil or g.profile ~= p or g.owner ~= owner or g.anchor ~= anchors[slot] then
+        elseif g == nil or g.profile ~= p or g.owner ~= owner or g.anchor ~= anchor then
             if g ~= nil then
                 M.DestroyGroup(g)
             end
@@ -294,7 +316,7 @@ function M.RefreshCarrier(carrier)
                 owner = owner,
                 carrier = carrier,
                 profile = p,
-                anchor = anchors[slot],
+                anchor = anchor,
                 phase = phase,
             }
             M.groups[key] = g
