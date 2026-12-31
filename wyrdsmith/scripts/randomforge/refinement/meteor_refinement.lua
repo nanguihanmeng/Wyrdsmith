@@ -244,7 +244,10 @@ function M.CraftCrystal(player, station, slot)
 end
 
 local function Splash(player, center, x, y, z, damage, profile)
-    local combat = player.components.combat
+    local combat = player:IsValid() and player.components.combat or nil
+    if combat == nil then
+        return
+    end
     local nearby = TheSim:FindEntities(x, y, z, RefineRules.Radius, SPLASH_REQUIRE, SPLASH_EXCLUDE)
     local targets = {}
     for _, target in ipairs(nearby) do
@@ -267,15 +270,19 @@ local function Splash(player, center, x, y, z, damage, profile)
     end)
     local count = 0
     for _, target in ipairs(targets) do
+        if not player:IsValid() or player.components.combat ~= combat then
+            break
+        end
         if
             target:IsValid()
             and target.components.combat ~= nil
             and combat:CanTarget(target)
             and not combat:IsAlly(target)
         then
-            local spark = SpawnPrefab("firesplash_fx")
+            local spark = SpawnPrefab("rf_meteor_embers_fx")
             if spark ~= nil then
-                spark.Transform:SetPosition(target.Transform:GetWorldPosition())
+                local tx, ty, tz = target.Transform:GetWorldPosition()
+                spark.Transform:SetPosition(tx, ty + 0.45, tz)
             end
             target.components.combat:GetAttacked(player, damage * profile.ratio, nil, nil)
             count = count + 1
@@ -314,8 +321,10 @@ local function InstallWeaponProc(player)
 
         local damage, x, y, z, triggered
         local function Capture(_, data)
+            -- Minion death can emit an attacked event without combat data.
             if
                 damage == nil
+                and data ~= nil
                 and data.attacker == player
                 and data.weapon == weapon
                 and data.from_doattack

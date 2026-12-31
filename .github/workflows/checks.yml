@@ -36,6 +36,8 @@ jobs:
           lua5.1 tests/wreath_tooltip.lua
           lua5.1 tests/ore_name_wave.lua
           lua5.1 tests/meteor_refine_screen.lua
+          lua5.1 tests/meteor_refine_combat.lua
+          lua5.1 tests/lighter_lunar_splash.lua
           lua5.1 tests/endgame_sets.lua
           lua5.1 tests/endgame_combat.lua
           lua5.1 tests/wanda_endgame_age.lua
