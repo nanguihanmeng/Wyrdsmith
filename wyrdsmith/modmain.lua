@@ -308,6 +308,7 @@ AddPlayerPostInit(function(player)
 end)
 
 AddComponentPostInit("healer", MeteorRefine.InstallHealer)
+AddComponentPostInit("combat", MeteorRefine.InstallCombat)
 
 -- Preserve the native DoBuild chain when wrapping third-party builders.
 AddComponentPostInit("builder", function(component)
