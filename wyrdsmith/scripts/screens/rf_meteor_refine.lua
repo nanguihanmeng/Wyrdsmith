@@ -206,7 +206,7 @@ function ScreenClass:DescribePreview(code, old)
             end
         end
     end
-    if not self.numeric_preview or profile.ratio ~= nil then
+    if not self.numeric_preview then
         return message
     end
     DisplayState.Request(self.selected_equipment)

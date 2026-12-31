@@ -11,6 +11,7 @@ for _, name in ipairs({
     "widgets/widget",
     "widgets/redux/templates",
     "randomforge/equipment/quality_rules",
+    "randomforge/equipment/lighter_state",
     "randomforge/presentation/display_state",
     "randomforge/presentation/quality_text",
 }) do
@@ -158,18 +159,4 @@ assert(not screen.mineral_grade.shown)
 screen.selected_ore = nil
 screen:Refresh()
 assert(not screen.mineral_grade.shown)
-local Refine = require("randomforge/refinement/slot_rules")
-local Language = require("randomforge/language")
-screen.player.prefab = "willow"
-screen.player.components = {}
-screen.selected_equipment = { prefab = "lighter" }
-screen.numeric_preview = true
-local dragonfly = Refine.ForOre("rf_meteor_dragonfly_3")
-for _, locale in ipairs({ "zh", "en" }) do
-    Language.Configure(locale)
-    local preview = screen:DescribePreview(dragonfly)
-    assert(preview:find(Refine.Describe(dragonfly), 1, true) == 1)
-    assert(not preview:find("→", 1, true))
-end
-Language.Configure("zh")
 print("Meteor refinement screen quality display passed.")
