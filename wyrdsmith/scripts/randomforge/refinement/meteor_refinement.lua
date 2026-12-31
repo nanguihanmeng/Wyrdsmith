@@ -314,8 +314,10 @@ local function InstallWeaponProc(player)
 
         local damage, x, y, z, triggered
         local function Capture(_, data)
+            -- Minion death can emit an attacked event without combat data.
             if
                 damage == nil
+                and data ~= nil
                 and data.attacker == player
                 and data.weapon == weapon
                 and data.from_doattack
