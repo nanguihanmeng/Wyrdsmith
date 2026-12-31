@@ -18,6 +18,7 @@ local function show_embers(proxy)
     fx.AnimState:SetLightOverride(1)
     fx.AnimState:SetBloomEffectHandle("shaders/anim.ksh")
     fx:ListenForEvent("animover", fx.Remove)
+    fx:DoTaskInTime(1, fx.Remove)
 end
 
 local function fn()

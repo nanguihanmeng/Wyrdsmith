@@ -87,6 +87,7 @@ local capture
 local has_direct_hit = false
 local player = {
     prefab = "willow",
+    IsValid = target.IsValid,
     components = {
         inventory = {
             GetEquippedItem = function(_, slot)
