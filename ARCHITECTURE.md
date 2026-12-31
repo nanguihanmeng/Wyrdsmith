@@ -125,5 +125,5 @@ lua5.1 tests/wreath_lunar_mark.lua
    local id = ThePlayer.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS).components.rf_identity; local publish = id.Publish; id.Publish = function(self) self.Publish = publish; error("lighter refinement rollback test") end
    ```
 
-4. **龙蝇矿与补油。** 另取一把战斗版镶入龙蝇矿，保持近战形态。将燃料降到两次命中后接近归零的水平，旁边留一个可被溅射的敌怪。房主可用 `ThePlayer.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS).components.fueled:SetPercent(60 / 600)` 准备尾油，并提前备好以太余烬。连击两次后若仍有余油，用同一组件的 `MakeEmpty()` 归零。回油和再次命中要赶在旧连击的 4 秒窗口内。补油后前两次命中无溅射，新一轮第三次命中才触发。
+4. **龙蝇矿首刀、连击与补油。** 用有油的近战战斗打火机镶入龙蝇矿，附近留一个合格的副目标。连续 4 秒没有被敌怪锁定或打出有效命中后，验证第一刀溅射，继续打同一目标时再打满三次才溅射。换到另一只活目标时，验证新目标的前三刀依次为计数、计数、溅射。直接击杀当前主目标后，验证下一刀可立即溅射。补油检查应在首刀资格已消耗、仍被锁定且主目标存活时进行。打出两次有效命中后将燃料耗尽并补满，在旧连击剩余时间内重新起手，确认补油后的前三刀从头计数。前台分别查看中英文精炼预览，确认触发条件及近战形态提示都在面板边框内。
 5. **弹体、声音与画面。** 月亮亲和分别试命中、落空及飞行中转手。只在有效命中时扣 48 点油，归属失效的弹体取消。默认皮肤下前台查看战斗版手持、落地和入包三个状态，暗影粒子应跟随物品，入包后清除。油尽后仍可用 17 点基础伤害近战，最后一次有油攻击先完成结算，再熄火并提示。

@@ -4,6 +4,8 @@ local PlanarEffect = require("randomforge/equipment/planar_effect")
 local EquipmentEffects = require("randomforge/refinement/ore_effects")
 local BossHistory = require("randomforge/history/boss_history")
 local LighterState = require("randomforge/equipment/lighter_state")
+local DragonflyAggro = require("randomforge/refinement/dragonfly_aggro")
+local DragonflyCombo = require("randomforge/refinement/dragonfly_combo")
 
 local M = {}
 local SPLASH_EXCLUDE = { "INLIMBO", "player", "structure", "wall", "notarget" }
@@ -244,7 +246,10 @@ function M.CraftCrystal(player, station, slot)
 end
 
 local function Splash(player, center, x, y, z, damage, profile)
-    local combat = player.components.combat
+    local combat = player:IsValid() and player.components.combat or nil
+    if combat == nil then
+        return
+    end
     local nearby = TheSim:FindEntities(x, y, z, RefineRules.Radius, SPLASH_REQUIRE, SPLASH_EXCLUDE)
     local targets = {}
     for _, target in ipairs(nearby) do
@@ -267,15 +272,19 @@ local function Splash(player, center, x, y, z, damage, profile)
     end)
     local count = 0
     for _, target in ipairs(targets) do
+        if not player:IsValid() or player.components.combat ~= combat then
+            break
+        end
         if
             target:IsValid()
             and target.components.combat ~= nil
             and combat:CanTarget(target)
             and not combat:IsAlly(target)
         then
-            local spark = SpawnPrefab("firesplash_fx")
+            local spark = SpawnPrefab("rf_meteor_embers_fx")
             if spark ~= nil then
-                spark.Transform:SetPosition(target.Transform:GetWorldPosition())
+                local tx, ty, tz = target.Transform:GetWorldPosition()
+                spark.Transform:SetPosition(tx, ty + 0.45, tz)
             end
             target.components.combat:GetAttacked(player, damage * profile.ratio, nil, nil)
             count = count + 1
@@ -292,7 +301,7 @@ local function InstallWeaponProc(player)
         return
     end
     local original = combat.DoAttack
-    local combo
+    local state = {}
     combat.DoAttack = function(self, target, weapon, projectile, ...)
         target = target or self.target
         weapon = weapon or self:GetWeapon()
@@ -308,14 +317,25 @@ local function InstallWeaponProc(player)
             or not IsMelee(weapon)
             or (weapon.prefab == "lighter" and (player.prefab ~= "willow" or weapon:HasTag("fueldepleted")))
         then
-            combo = nil
+            state.combo = nil
             return original(self, target, weapon, projectile, ...)
         end
 
+        -- The opening attack itself may cause the target to acquire aggro.
+        local now = GetTime()
+        local can_open = DragonflyAggro.IsQuiet(player, now, RefineRules.Window)
         local damage, x, y, z, triggered
+        local killed = false
+        local function CaptureKill(_, data)
+            if data ~= nil and data.victim == target and data.from_doattack then
+                killed = true
+            end
+        end
         local function Capture(_, data)
+            -- Minion death can emit an attacked event without combat data.
             if
                 damage == nil
+                and data ~= nil
                 and data.attacker == player
                 and data.weapon == weapon
                 and data.from_doattack
@@ -326,33 +346,15 @@ local function InstallWeaponProc(player)
                 damage = data.original_damage
                 x, y, z = target.Transform:GetWorldPosition()
                 -- Record the hit before native durability loss can unequip the weapon.
-                local now = GetTime()
-                local epoch = LighterState.CombatEpoch(weapon)
-                if
-                    combo == nil
-                    or combo.weapon ~= weapon
-                    or combo.target ~= target
-                    or combo.epoch ~= epoch
-                    or now - combo.start > RefineRules.Window
-                then
-                    combo = {
-                        weapon = weapon,
-                        target = target,
-                        start = now,
-                        hits = 0,
-                        epoch = epoch,
-                    }
-                end
-                combo.hits = combo.hits + 1
-                if combo.hits == RefineRules.Hits then
-                    combo = nil
-                    triggered = true
-                end
+                triggered =
+                    DragonflyCombo.OnHit(state, weapon, target, LighterState.CombatEpoch(weapon), now, can_open, killed)
             end
         end
         player:ListenForEvent("attacked", Capture, target)
+        player:ListenForEvent("killed", CaptureKill)
         local ok, result = pcall(original, self, target, weapon, projectile, ...)
         player:RemoveEventCallback("attacked", Capture, target)
+        player:RemoveEventCallback("killed", CaptureKill)
         if not ok then
             error(result, 0)
         end
@@ -362,9 +364,12 @@ local function InstallWeaponProc(player)
         return result
     end
     player:ListenForEvent("unequip", function(_, data)
-        if combo ~= nil and data.item == combo.weapon then
-            combo = nil
+        if state.combo ~= nil and data ~= nil and data.item == state.combo.weapon then
+            state.combo = nil
         end
+    end)
+    player:ListenForEvent("death", function()
+        state.combo, state.kill_ready = nil, nil
     end)
 end
 
@@ -373,6 +378,7 @@ function M.InstallPlayer(player)
         return
     end
     EquipmentEffects.InstallPlayer(player)
+    DragonflyAggro.InstallPlayer(player)
     InstallWeaponProc(player)
     local temperature = player.components.temperature
     if temperature ~= nil then
@@ -395,5 +401,6 @@ function M.InstallPlayer(player)
 end
 
 M.InstallHealer = EquipmentEffects.InstallHealer
+M.InstallCombat = DragonflyAggro.InstallCombat
 
 return M
