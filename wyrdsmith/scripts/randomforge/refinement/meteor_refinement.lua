@@ -273,9 +273,10 @@ local function Splash(player, center, x, y, z, damage, profile)
             and combat:CanTarget(target)
             and not combat:IsAlly(target)
         then
-            local spark = SpawnPrefab("firesplash_fx")
+            local spark = SpawnPrefab("rf_meteor_embers_fx")
             if spark ~= nil then
-                spark.Transform:SetPosition(target.Transform:GetWorldPosition())
+                local tx, ty, tz = target.Transform:GetWorldPosition()
+                spark.Transform:SetPosition(tx, ty + 0.45, tz)
             end
             target.components.combat:GetAttacked(player, damage * profile.ratio, nil, nil)
             count = count + 1

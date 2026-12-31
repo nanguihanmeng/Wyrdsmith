@@ -20,8 +20,17 @@ end
 IsRangedWeapon = function()
     return false
 end
-SpawnPrefab = function()
-    return nil
+local splash_fx = 0
+SpawnPrefab = function(prefab)
+    assert(prefab == "rf_meteor_embers_fx")
+    return {
+        Transform = {
+            SetPosition = function(_, x, y, z)
+                assert(x == 2 and y == 0.45 and z == 1)
+                splash_fx = splash_fx + 1
+            end,
+        },
+    }
 end
 
 local item = {
@@ -52,6 +61,11 @@ local target = {
 local splash_total = 0
 local neighbor = {
     IsValid = target.IsValid,
+    Transform = {
+        GetWorldPosition = function()
+            return 2, 0, 1
+        end,
+    },
     HasTag = function(_, tag)
         return tag == "hostile"
     end,
@@ -121,13 +135,13 @@ Refine.InstallPlayer(player)
 
 for _ = 1, 3 do
     assert(combat:DoAttack(target, item) == target)
-    assert(capture == nil and splash_total == 0)
+    assert(capture == nil and splash_total == 0 and splash_fx == 0)
 end
 has_direct_hit = true
 for _ = 1, 2 do
     assert(combat:DoAttack(target, item) == target)
-    assert(capture == nil and splash_total == 0)
+    assert(capture == nil and splash_total == 0 and splash_fx == 0)
 end
 assert(combat:DoAttack(target, item) == target)
-assert(capture == nil and splash_total == 12)
+assert(capture == nil and splash_total == 12 and splash_fx == 1)
 print("meteor refinement combat checks passed")
