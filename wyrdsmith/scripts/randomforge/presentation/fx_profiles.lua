@@ -1,6 +1,8 @@
 -- Stable profile IDs and item-specific geometry for the client-local effects.
 -- Worn offsets use native swap-symbol pixels. Ground geometry uses world units.
 -- Full helmets can use headbase_hat instead of swap_hat, selected by the carrier.
+local Rules = require("randomforge/equipment/quality_rules")
+
 local M = { max_distance_sq = 40 * 40 }
 
 local GROUND_WEAPON = {
@@ -39,6 +41,7 @@ local GRIP = {
     axe = { tail_y = 28, spread = 1, size = 1, curve = 3 },
     whip = { tail_y = 15, spread = 0.9, size = 0.9, curve = 2 },
     watch = { tail_y = -13, spread = 0.72, size = 0.77, curve = 1 },
+    lighter = { tail_y = 21, spread = 0.74, size = 0.76, curve = 1 },
     boomerang = { tail_y = 17, spread = 0.78, size = 0.79, curve = 1 },
     shield = {
         tail_y = 72,
@@ -122,8 +125,24 @@ armor(39, "wagpunkhat", "helm", 0, 26, 22)
 armor(40, "wathgrithr_improvedhat", "fullhelm", 0, 24, 22)
 armor(41, "wathgrithrhat", "helm", 0, 24, 18)
 armor(42, "woodcarvedhat", "carvedhelm", 0, 24, 20)
+weapon(43, "lighter", "lighter", 76, 28, 46, "boomerang")
+armor(44, "ghostflowerhat", "helm", 0, 23, 17)
 
-local by_prefab, by_id = {}, {}
+-- Optional equipment uses its existing forge adapter and two shared IDs.
+-- This keeps the carrier layout independent of which optional mods are loaded.
+local default_weapon = {
+    id = 45,
+    kind = "weapon",
+    grip = GRIP.blade,
+    reach = 156,
+    radius = 24,
+    tip_x = 0,
+    ground = GROUND_WEAPON.blade,
+}
+local default_armor = { id = 46, kind = "armor", oy = -8, w = 25, h = 24, ground = GROUND_ARMOR.plate }
+local fallback = { weapon = default_weapon, hybrid = default_weapon, fixed_armor = default_armor }
+
+local by_prefab, by_id = {}, { [default_weapon.id] = default_weapon, [default_armor.id] = default_armor }
 -- These IDs are sent over the network. Keep existing values when editing this list.
 for _, p in ipairs(list) do
     assert(p.id > 0 and p.id <= 255 and by_id[p.id] == nil, "invalid or duplicate effect ID")
@@ -137,7 +156,7 @@ M.by_id = by_id
 M.count = #list
 
 function M.Get(prefab)
-    return by_prefab[prefab]
+    return by_prefab[prefab] or fallback[Rules.Adapter(prefab)]
 end
 function M.ById(id)
     return by_id[id]

@@ -2,6 +2,9 @@ package.path = "wyrdsmith/scripts/?.lua;" .. package.path
 
 local Profiles = require("randomforge/presentation/fx_profiles")
 local Render = require("randomforge/presentation/glint_render")
+local Cosmetics = require("randomforge/presentation/cosmetics")
+local Rules = require("randomforge/equipment/quality_rules")
+local Workshop = require("randomforge/compat/workshop_equipment")
 local now, live = 0, {}
 
 function GetTime()
@@ -158,4 +161,59 @@ pose = "idle"
 shield.task.Run()
 assert(shield_star.follow_anchor == "lantern_overlay" and shield.gems[1] == shield_star)
 Render.Reset()
+
+local function net_value(value)
+    return {
+        value = function()
+            return value
+        end,
+    }
+end
+
+local item = CreateEntity()
+item.prefab = "spear"
+item.entity:AddTransform()
+item._rf_state_entity = {
+    IsValid = function()
+        return true
+    end,
+    _bound_owner = item,
+    _ruleset = net_value(1),
+}
+local owner = CreateEntity()
+local inventory = {}
+function inventory:GetEquippedItem(slot)
+    return slot == "hands" and item or nil
+end
+
+owner.components = { inventory = inventory }
+for quality = 7, 8 do
+    for strength = 0, 10 do
+        item._rf_state_entity._code = net_value(Rules.Encode(quality, strength))
+        local shows = quality == 8
+        assert(Cosmetics.HasAny(owner) == shows, "equipped visibility depends only on quality")
+        assert(Render.IsQualifiedItem(item) == shows, "ground visibility depends only on quality")
+        Render.RegisterGroundItem(item)
+        assert((Render.ActiveCount() == 1) == shows)
+    end
+end
+item._rf_state_entity._code = net_value(Rules.Encode(7, 10))
+Render.RefreshGround()
+assert(Render.ActiveCount() == 0, "a lower quality drops its existing ground effect")
+Render.Reset()
+
+assert(Profiles.Get("lighter").id == 43 and Profiles.Get("ghostflowerhat").id == 44)
+Workshop.Register({
+    "workshop-1909182187",
+    "workshop-1392778117",
+    "workshop-2039181790",
+    "workshop-3360553731",
+    "workshop-1965741394",
+})
+for prefab, adapter in pairs(Rules.adapters) do
+    local profile = assert(Profiles.Get(prefab), prefab)
+    assert(Profiles.ById(profile.id) == profile and profile.ground)
+    assert(profile.kind == (adapter == "fixed_armor" and "armor" or "weapon"))
+end
+assert(Profiles.Get("unknown_item") == nil)
 print("Ultimate weapon, helmet and body constellations passed lifecycle and sprite budgets.")

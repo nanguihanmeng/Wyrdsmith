@@ -46,8 +46,8 @@ function M.IsQualifiedItem(item)
     if item == nil or not valid(item) then
         return false
     end
-    local q, s = State.Read(item)
-    if q ~= 8 or s ~= 10 then
+    local q = State.Read(item)
+    if q ~= 8 then
         return false
     end
     if is_broken(item) then
@@ -358,15 +358,14 @@ function M.RefreshGround()
         if not valid(item) then
             stale[#stale + 1] = item
         else
-            local q, s = State.Read(item)
+            local q = State.Read(item)
             local p = Profiles.Get(item.prefab)
-            if q ~= nil and (q ~= 8 or s ~= 10) then
+            if q ~= nil and q ~= 8 then
                 -- Keep the registry self-cleaning even if a dirty event was
                 -- missed; no-identity items still use the bounded prune path.
                 known_low[#known_low + 1] = item
             elseif
                 q == 8
-                and s == 10
                 and p ~= nil
                 and not is_broken(item)
                 and not (type(item.IsInLimbo) == "function" and item:IsInLimbo())
