@@ -42,6 +42,7 @@ local LedgerBook = G.require("randomforge/history/ledger_book")
 
 PrefabFiles = { "rf_item_state", "rf_ultimate_fx", "rf_history_state", "rf_display_state", Reforge.prefab }
 PrefabFiles[#PrefabFiles + 1] = "rf_lighter_fx"
+PrefabFiles[#PrefabFiles + 1] = "rf_meteor_embers_fx"
 PrefabFiles[#PrefabFiles + 1] = "rf_wreath_forcefieldfx"
 PrefabFiles[#PrefabFiles + 1] = "rf_wreath_lunar_mark"
 PrefabFiles[#PrefabFiles + 1] = LedgerBook.prefab
@@ -307,6 +308,7 @@ AddPlayerPostInit(function(player)
 end)
 
 AddComponentPostInit("healer", MeteorRefine.InstallHealer)
+AddComponentPostInit("combat", MeteorRefine.InstallCombat)
 
 -- Preserve the native DoBuild chain when wrapping third-party builders.
 AddComponentPostInit("builder", function(component)

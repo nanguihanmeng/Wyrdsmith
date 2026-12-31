@@ -183,11 +183,14 @@ function M.Describe(code)
     if profile.ratio ~= nil then
         return string.format(
             Language.Text(
-                "余焰溅射 · 每个额外目标 %.0f%% · 最多 %d 个",
-                "Ember splash · %.0f%% per extra target · up to %d"
+                "余焰溅射 · 每个额外目标 %.0f%% · 最多 %d 个\n脱战 %d 秒或直击击杀刷新首刀 · %d 秒内同目标 %d 击可再触发",
+                "Ember splash · %.0f%% per extra target · up to %d\n%ds out of combat or a direct kill resets the opener · %ds for %d hits on one target"
             ),
             profile.ratio * 100,
-            profile.targets
+            profile.targets,
+            M.Window,
+            M.Window,
+            M.Hits
         )
     end
     if profile.damage_bonus ~= nil then

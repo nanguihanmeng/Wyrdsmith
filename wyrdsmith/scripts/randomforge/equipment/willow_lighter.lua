@@ -119,10 +119,22 @@ local function splash(player, target, item, data, point)
         return a.distance < b.distance or a.distance == b.distance and a.enemy.GUID < b.enemy.GUID
     end)
     local damage = base_damage(data, "lunar") * Config.lunar_splash
-    for i = 1, math.min(Config.lunar_targets, #nearby) do
-        local enemy = nearby[i].enemy
-        Effects.Splash(enemy:GetPosition())
-        BossHistory.WithSource(item, enemy.components.combat.GetAttacked, enemy.components.combat, player, damage)
+    local hits = 0
+    for _, entry in ipairs(nearby) do
+        if not player:IsValid() or player.components.combat == nil then
+            break
+        end
+        local enemy = entry.enemy
+        -- An earlier splash can kill or remove another queued target.
+        if Burn.CanMark(player, enemy) then
+            local combat = enemy.components.combat
+            Effects.Splash(enemy:GetPosition())
+            BossHistory.WithSource(item, combat.GetAttacked, combat, player, damage)
+            hits = hits + 1
+            if hits == Config.lunar_targets then
+                break
+            end
+        end
     end
 end
 
