@@ -246,7 +246,10 @@ function M.CraftCrystal(player, station, slot)
 end
 
 local function Splash(player, center, x, y, z, damage, profile)
-    local combat = player.components.combat
+    local combat = player:IsValid() and player.components.combat or nil
+    if combat == nil then
+        return
+    end
     local nearby = TheSim:FindEntities(x, y, z, RefineRules.Radius, SPLASH_REQUIRE, SPLASH_EXCLUDE)
     local targets = {}
     for _, target in ipairs(nearby) do
@@ -269,6 +272,9 @@ local function Splash(player, center, x, y, z, damage, profile)
     end)
     local count = 0
     for _, target in ipairs(targets) do
+        if not player:IsValid() or player.components.combat ~= combat then
+            break
+        end
         if
             target:IsValid()
             and target.components.combat ~= nil
