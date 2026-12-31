@@ -1,4 +1,4 @@
--- D82/D83: presentation ownership and lifecycle for ultimate quality/strength.
+-- Presentation ownership and lifecycle for Transcendent equipment.
 --
 -- Server side only decides *which* replicated profile a player currently wears
 -- and writes a small set of net variables once per equipment change. All motion
@@ -9,7 +9,7 @@
 -- online owner (and at most three slots per carrier); there is no global
 -- first-come-first-served cap, no visibility priority and no eviction loop.
 --
--- Existing forged records are read through State.Read, so old q8s10 items show
+-- Existing forged records are read through State.Read, so Transcendent items show
 -- the new look without migration or re-rolling.
 
 local Rules = require("randomforge/equipment/quality_rules")
@@ -38,12 +38,16 @@ local function valid(inst)
     return inst ~= nil and type(inst.IsValid) == "function" and inst:IsValid()
 end
 
-function M.Eligible(item)
+local function recorded(item)
     if item == nil or not valid(item) or Rules.Adapter(item.prefab) == nil then
         return false
     end
-    local q, s = State.Read(item)
-    return q == 8 and s == 10 and not item:HasTag("broken")
+    local q = State.Read(item)
+    return q == 8
+end
+
+function M.Eligible(item)
+    return recorded(item) and not item:HasTag("broken")
 end
 
 local function head_anchor_code(item)
@@ -67,14 +71,6 @@ local function slot_items(owner)
         head = equipped(inv, E.HEAD),
         body = equipped(inv, E.BODY),
     }
-end
-
-local function recorded(item)
-    if item == nil or not valid(item) or Rules.Adapter(item.prefab) == nil then
-        return false
-    end
-    local q, s = State.Read(item)
-    return q == 8 and s == 10
 end
 
 local function has_record(owner)
@@ -219,7 +215,7 @@ function M.ReconcileOwner(owner)
         M.ReleaseCarrier(owner)
         return
     end
-    -- Keep watching while a q8s10 item is broken/ineligible. The carrier stays
+    -- Keep watching while a Transcendent item is broken/ineligible. The carrier stays
     -- but publishes zero slots, so the client tears down its local groups and a
     -- repair/landing restores them on the next tick without carrier churn.
     ensure_watch(owner)
@@ -285,8 +281,8 @@ local function client_ground_dirty(item)
         Render.UnregisterGroundItem(item)
         return
     end
-    local q, s = State.Read(item)
-    if q == 8 and s == 10 then
+    local q = State.Read(item)
+    if q == 8 then
         Render.RegisterGroundItem(item)
     elseif item._rf_state_entity ~= nil then
         Render.UnregisterGroundItem(item)
@@ -354,6 +350,11 @@ function M.OnHit(attacker, data)
     then
         return
     end
+    -- The legacy hit flash is separate from the equipped and ground appearance.
+    local _, strength = State.Read(item)
+    if strength ~= 10 then
+        return
+    end
     local now = GetTime()
     if now < (attacker._rf_next_hit_glint or 0) then
         return
@@ -374,7 +375,7 @@ function M.InstallPlayer(player)
     if server() then
         player:ListenForEvent("onhitother", M.OnHit)
         -- Item events precede the native inventory slot write/clear. Player
-        -- events follow it, so a sole q8s10 item needs no second item to wake FX.
+        -- events follow it, so a single Transcendent item can start the effect.
         player:ListenForEvent("equip", M.ReconcileOwner)
         player:ListenForEvent("unequip", M.ReconcileOwner)
         -- Load/repair ordering may equip before all components exist. These are
@@ -417,9 +418,9 @@ function M.InstallItem(item)
     end
 end
 
--- Ground glints are only worth tracking for items that actually carry q8s10.
+-- Ground glints only track items with Transcendent quality.
 -- Three bounded probes drop low/no-identity items after 15s; a later
--- randomforge_dirty re-registers them. Broken q8s10 items stay registered so a
+-- randomforge_dirty re-registers them. Broken Transcendent items stay registered so a
 -- repair resumes without a special event.
 function M.PruneGround(item, attempt)
     if dedicated() then
@@ -439,7 +440,7 @@ function M.PruneGround(item, attempt)
         end
         return
     end
-    local q, s = State.Read(item)
+    local q = State.Read(item)
     if q == nil then
         -- The state entity may exist but still be unbound/unknown. Treat it like
         -- "no identity yet" and keep the same bounded 15s window.
@@ -450,7 +451,7 @@ function M.PruneGround(item, attempt)
         else
             Render.UnregisterGroundItem(item)
         end
-    elseif q ~= 8 or s ~= 10 then
+    elseif q ~= 8 then
         Render.UnregisterGroundItem(item)
     end
 end

@@ -23,6 +23,7 @@
 - **首领战绩。** 同一遭遇按单把武器累计有效贡献，击败时才按该场门槛写入武器履历。兼容遭遇由各自的注册及结算入口提供归属。迁移和复铸要保留已取得的战绩。
 - **装备存档。** `rf_identity` 校验记录及规则标记。变更时核对旧记录、玉佩还原和原生升级，对未知记录保留隔离逻辑。以 `quality_rules.lua` 的接受条件和 `reforge.lua` 的恢复入口为准。
 - **显示快照。** `prefabs/rf_display_state.lua` 声明的网络字段，和 `presentation/display_state.lua` 的写入与读取、`tooltip.lua` 的格式化共同生效。普通伤害、普通防护、位面防护、位面伤害和未缩放防护是独立数值。外观 ID 由 `fx_profiles.lua` 显式定义，已有编号继续指向同一装备。
+- **逆天品质外观。** 强度 0–10 均可显示。`weapon_constellation.lua` 负责手持和落地武器星群，`armor_constellation.lua` 负责星冕、护甲星座和落地防具。兼容装备按已有适配类型使用通用轨道。每个客户端由 `glint_render.lua` 管理距离预算及销毁，`star_sprite.lua` 创建本地自发光精灵。改美术后运行 `python tools/build_constellation_art.py` 重建 `anim/rf_constellation.zip`。
 - **战斗打火机。** 两种配方共用原版 `lighter` 和原版皮肤池。暗影操控器配方在制作时写入身份，已有合法身份的打火机继续按战斗版加载。精炼记录由打火机的伤害入口结算位面加成。归零、落地和转手会使旧的弹体与燃料周期内的连击失效。空机存档在载入各组件之前识别身份，以保留本体。复燃重建点火组件并恢复原版技能表现。持用和落地时调用魔术帽原生 `tophat_shadow_fx`，命中特效使用 `anim/rf_lighter_visuals.zip` 和 `sound/wyrdsmith_lighter.fev/.fsb`。
 
 ## 亮茄与虚空装备
