@@ -48,11 +48,24 @@ local _, legion = Workshop.Register({ "workshop-1392778117" })
 Medal.Register(add_recipe, ingredient, tech, strings, legion)
 assert(not Terminal.HasRecipe("neverfade") and not Terminal.HasRecipe("armor_blue_crystal"))
 local _, groups = Workshop.Register({ "workshop-1909182187", "workshop-1392778117" })
+local missing_atlas = "images/medal_spacetime_lingshi.xml"
+function resolvefilepath_soft(path)
+    if path ~= missing_atlas then
+        return path
+    end
+end
+Medal.Register(add_recipe, ingredient, tech, strings, groups)
+for prefab in pairs(originals) do
+    assert(not Terminal.HasRecipe(prefab) and AllRecipes["rf_ultimate_" .. prefab] == nil)
+end
+assert(Terminal.HasRecipe("spear") and AllRecipes.rf_ultimate_spear == spear)
+missing_atlas = nil
 Medal.Register(add_recipe, ingredient, tech, strings, groups)
 Medal.Register(add_recipe, ingredient, tech, strings, groups)
 for prefab, original in pairs(originals) do
     assert(AllRecipes[prefab] == original)
     if prefab ~= "neverfade" then
+        assert(Terminal.HasRecipe(prefab))
         local recipe = assert(AllRecipes["rf_ultimate_" .. prefab])
         assert(recipe.product == prefab and recipe.builder_tag == original.builder_tag)
         assert(recipe.atlas == original.atlas and recipe.image == original.image)
@@ -121,6 +134,8 @@ assert(builder:HasIngredients(spear) and builder:HasIngredients(crystal))
 crystal.ingredients[6] = ingredient("medal_spacetime_lingshi", 65)
 assert(not builder:HasIngredients(crystal))
 crystal.ingredients[6] = crystal.ingredients[5]
+assert(not builder:HasIngredients(crystal))
+crystal.ingredients[6] = { amount = 66 }
 assert(not builder:HasIngredients(crystal))
 crystal.ingredients[6] = ingredient("medal_spacetime_lingshi", 66)
 assert(builder:HasIngredients(crystal))

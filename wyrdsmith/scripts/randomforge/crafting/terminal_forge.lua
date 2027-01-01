@@ -181,6 +181,9 @@ local function is_recipe(recipe, name, entry)
     end
     local amounts = {}
     for _, item in ipairs(recipe.ingredients) do
+        if type(item) ~= "table" or type(item.type) ~= "string" or amounts[item.type] ~= nil then
+            return false
+        end
         amounts[item.type] = item.amount
     end
     for _, row in ipairs(entry.cost) do

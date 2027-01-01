@@ -24,8 +24,23 @@ function M.Register(add_recipe, ingredient, tech, strings, workshop_groups)
             supported[prefab] = true
         end
     end
+    if next(supported) == nil then
+        return
+    end
+
+    -- Check every shared material before adding any of the recipes.
+    local atlases = {}
+    for _, row in ipairs(cost) do
+        local prefab = row[1]
+        local atlas = "images/" .. prefab .. ".xml"
+        if resolvefilepath_soft(atlas) == nil then
+            print("[Wyrdsmith] Medal terminal forge recipes skipped: missing " .. atlas)
+            return
+        end
+        atlases[prefab] = atlas
+    end
     Terminal.Register(add_recipe, function(prefab, amount)
-        return ingredient(prefab, amount, "images/" .. prefab .. ".xml")
+        return ingredient(prefab, amount, atlases[prefab])
     end, tech, strings, supported, cost)
 end
 
