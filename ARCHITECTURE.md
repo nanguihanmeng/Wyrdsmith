@@ -5,7 +5,7 @@
 | 要改的内容 | 从哪里找 |
 | --- | --- |
 | 制作品质和强度 | `scripts/randomforge/crafting/crafting.lua` 接收原版制作结果，`equipment/quality_rules.lua` 定档，`components/rf_identity.lua` 应用并保存。 |
-| 圣殿锻台 | `crafting/terminal_forge.lua` 管终局配方、站点检查和全价扣料。能力勋章启用后，`compat/medal_terminal_forge.lua` 在原配方加载完成后登记方尖锏、红晶甲、蓝晶甲和活性触手尖刺。缺少材料图集时跳过这四条配方。原配方的角色、技能和蓝图要求继续生效。 |
+| 圣殿锻台 | `crafting/terminal_forge.lua` 管终局配方、站点检查和全价扣料。能力勋章启用后，`compat/medal_terminal_forge.lua` 在世界初始化时登记方尖锏、红晶甲、蓝晶甲和活性触手尖刺。此阶段原配方已加载，客户端和专服会在创建玩家配方同步字段前完成登记。缺少材料图集时跳过这四条配方。原配方的角色、技能和蓝图要求继续生效。 |
 | 陨石坠落、矿物和动画 | `scripts/randomforge/meteors/registration.lua` 注册，`components/rf_meteor_scheduler.lua` 选址与预约，`prefabs/rf_meteor.lua` 处理开采阶段，贴图与动画从预制件的 `assets` 回溯。 |
 | 精炼、开槽和复铸 | `scripts/randomforge/refinement/register_actions.lua` 注册动作，`meteor_refinement.lua` 和 `reforge.lua` 在服务端扣料，`slot_rules.lua` 管矿物及晶体规则。界面、库存图集和槽位显示从注册处追到 `screens`、`prefabs` 和 `presentation`。 |
 | 首领猎迹和装备悬停 | `scripts/randomforge/history/boss_history.lua` 负责战斗结算，`history_data.lua` 管履历格式，界面从 `scripts/randomforge/presentation/native_hover.lua` 调用 `tooltip.lua`。 |
