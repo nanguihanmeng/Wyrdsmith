@@ -3,7 +3,7 @@ local Rules = require("randomforge/equipment/quality_rules")
 local Language = require("randomforge/language")
 local prefix = "rf_ultimate_"
 M.station_tag = "rf_sanctum_station"
-local cost_order = {
+local default_cost = {
     { "alterguardianhatshard", 1 },
     { "minotaurhorn", 1 },
     { "thurible", 1 },
@@ -11,10 +11,6 @@ local cost_order = {
     { "horrorfuel", 13 },
     { "nightmarefuel", 666 },
 }
-local cost = {}
-for _, row in ipairs(cost_order) do
-    cost[row[1]] = row[2]
-end
 local entries = {}
 local blueprints = {
     armordreadstone = true,
@@ -35,9 +31,9 @@ local function recipe_name(recipe)
     return type(recipe) == "table" and recipe.name or recipe
 end
 
-local function has_full_cost(inventory)
-    for ingredient, amount in pairs(cost) do
-        if not inventory:Has(ingredient, amount, true) then
+local function has_full_cost(inventory, cost)
+    for _, row in ipairs(cost) do
+        if not inventory:Has(row[1], row[2], true) then
             return false
         end
     end
@@ -57,11 +53,12 @@ function M.CanUse(player, station)
         and player:IsNear(station, TUNING.RESEARCH_MACHINE_DIST)
 end
 
-function M.Register(add_recipe, ingredient, tech, strings)
+function M.Register(add_recipe, ingredient, tech, strings, supported, cost)
+    cost = cost or default_cost
     local prefabs, recipes = {}, {}
-    for prefab in pairs(Rules.supported) do
+    for prefab in pairs(supported or Rules.supported) do
         local original = AllRecipes[Rules.CraftingRecipeName(prefab)]
-        if Rules.IsCraft({ prefab = prefab }, original) then
+        if entries[prefix .. prefab] == nil and Rules.IsCraft({ prefab = prefab }, original) then
             prefabs[#prefabs + 1] = prefab
             recipes[prefab] = original
         end
@@ -71,7 +68,7 @@ function M.Register(add_recipe, ingredient, tech, strings)
         local original = recipes[prefab]
         local alias = prefix .. prefab
         local ingredients = {}
-        for _, row in ipairs(cost_order) do
+        for _, row in ipairs(cost) do
             ingredients[#ingredients + 1] = ingredient(row[1], row[2])
         end
         local name = strings.NAMES[string.upper(original.nameoverride or prefab)] or prefab
@@ -80,7 +77,7 @@ function M.Register(add_recipe, ingredient, tech, strings)
             "在圣殿锻台铸造一件逆天·强度 10 装备。",
             "Forge Transcendent gear with Strength 10 at a Sanctum Refinery."
         )
-        entries[alias] = add_recipe(alias, ingredients, tech, {
+        local recipe = add_recipe(alias, ingredients, tech, {
             product = prefab,
             nounlock = true,
             station_tag = M.station_tag,
@@ -95,6 +92,7 @@ function M.Register(add_recipe, ingredient, tech, strings)
                 return M.CanUse(player, station) and M.CanCraft(player.components.builder, recipe)
             end,
         })
+        entries[alias] = { recipe = recipe, cost = cost }
     end
 end
 
@@ -131,8 +129,8 @@ function M.InstallReplica(builder)
         return station ~= nil
             and station:HasTag(M.station_tag)
             and not self:IsFreeBuildMode()
-            and M.CanCraft(self, entry)
-            and has_full_cost(self.inst.replica.inventory)
+            and M.CanCraft(self, entry.recipe)
+            and has_full_cost(self.inst.replica.inventory, entry.cost)
     end
 end
 
@@ -160,10 +158,10 @@ function M.InstallIngredientWidget(widget)
     end
 end
 
-local function is_recipe(recipe, name)
+local function is_recipe(recipe, name, entry)
     if
         recipe == nil
-        or recipe ~= entries[name]
+        or recipe ~= entry.recipe
         or recipe.name ~= name
         or type(recipe.product) ~= "string"
         or prefix .. recipe.product ~= name
@@ -177,27 +175,26 @@ local function is_recipe(recipe, name)
         or recipe.getlimitedrecipecount
         or next(recipe.character_ingredients)
         or next(recipe.tech_ingredients)
+        or #recipe.ingredients ~= #entry.cost
     then
         return false
     end
-    local found = {}
+    local amounts = {}
     for _, item in ipairs(recipe.ingredients) do
-        if found[item.type] or cost[item.type] ~= item.amount then
-            return false
-        end
-        found[item.type] = true
+        amounts[item.type] = item.amount
     end
-    for name in pairs(cost) do
-        if not found[name] then
+    for _, row in ipairs(entry.cost) do
+        if amounts[row[1]] ~= row[2] then
             return false
         end
     end
     return true
 end
 
-local function select_materials(inventory)
+local function select_materials(inventory, cost)
     local materials = {}
-    for name, amount in pairs(cost) do
+    for _, row in ipairs(cost) do
+        local name, amount = row[1], row[2]
         local selected = inventory:GetCraftingIngredient(name, amount)
         local total = 0
         for _, count in pairs(selected) do
@@ -216,11 +213,11 @@ local function stack_size(item)
     return stackable ~= nil and stackable:StackSize() or 1
 end
 
-local function debit(builder, remove, alias, reserved)
+local function debit(builder, remove, alias, reserved, cost)
     local player = builder.inst
     local inventory = player.components.inventory
     local ok, reason = pcall(function()
-        for _, row in ipairs(cost_order) do
+        for _, row in ipairs(cost) do
             local name, remaining = row[1], row[2]
             while remaining > 0 do
                 if not M.CanUse(player, builder.current_prototyper) then
@@ -312,7 +309,7 @@ function M.Prepare(item)
         if not M.CanUse(player, ctx.builder.current_prototyper) then
             error(denied, 0)
         end
-        local fresh = select_materials(player.components.inventory)
+        local fresh = select_materials(player.components.inventory, ctx.cost)
         if fresh == nil then
             error(denied, 0)
         end
@@ -332,22 +329,24 @@ function M.Install(builder, on_success)
     builder._rf_terminal_build = true
     builder.HasIngredients = function(self, requested)
         local name = recipe_name(requested)
-        if not entries[name] then
+        local entry = entries[name]
+        if entry == nil then
             return has(self, requested)
         end
         local recipe = GetValidRecipe(name)
         if
             self.freebuildmode
             or not M.CanUse(player, self.current_prototyper)
-            or not is_recipe(recipe, name)
+            or not is_recipe(recipe, name, entry)
             or not M.CanCraft(self, recipe)
         then
             return false
         end
-        return has_full_cost(player.components.inventory)
+        return has_full_cost(player.components.inventory, entry.cost)
     end
     builder.DoBuild = function(self, recipe_name, ...)
-        if not entries[recipe_name] then
+        local entry = entries[recipe_name]
+        if entry == nil then
             return previous(self, recipe_name, ...)
         end
         local recipe = GetValidRecipe(recipe_name)
@@ -355,7 +354,7 @@ function M.Install(builder, on_success)
             pending[player]
             or self.freebuildmode
             or self:IsBuildBuffered(recipe_name)
-            or not is_recipe(recipe, recipe_name)
+            or not is_recipe(recipe, recipe_name, entry)
             or not M.CanUse(player, self.current_prototyper)
             or not M.CanCraft(self, recipe)
         then
@@ -364,7 +363,7 @@ function M.Install(builder, on_success)
         local inv = player.components.inventory
         local get, remove = self.GetIngredients, self.RemoveIngredients
         local raw_get, raw_remove = rawget(self, "GetIngredients"), rawget(self, "RemoveIngredients")
-        local ctx = { recipe = recipe, builder = self, reserved = {} }
+        local ctx = { recipe = recipe, builder = self, reserved = {}, cost = entry.cost }
         pending[player] = ctx
         self.GetIngredients = function(cmp, requested)
             if requested ~= recipe_name then
@@ -372,13 +371,13 @@ function M.Install(builder, on_success)
             end
             if
                 GetValidRecipe(recipe_name) ~= recipe
-                or not is_recipe(recipe, recipe_name)
+                or not is_recipe(recipe, recipe_name, entry)
                 or cmp.freebuildmode
                 or not M.CanUse(player, cmp.current_prototyper)
             then
                 error(denied, 0)
             end
-            local selected = select_materials(inv)
+            local selected = select_materials(inv, entry.cost)
             if selected == nil then
                 error(denied, 0)
             end
@@ -391,7 +390,7 @@ function M.Install(builder, on_success)
             if #ctx.reserved ~= 0 or not ctx.product or not ctx.product:IsValid() then
                 error(denied, 0)
             end
-            return debit(cmp, remove, recipe_name, ctx.reserved)
+            return debit(cmp, remove, recipe_name, ctx.reserved, entry.cost)
         end
         local result = pack(pcall(previous, self, recipe_name, ...))
         self.GetIngredients, self.RemoveIngredients = raw_get, raw_remove

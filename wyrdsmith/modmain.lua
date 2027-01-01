@@ -32,6 +32,7 @@ local BossCatalog = G.require("randomforge/history/boss_catalog")
 local DisplayState = G.require("randomforge/presentation/display_state")
 local Announcements = G.require("randomforge/presentation/announcements")
 local Terminal = G.require("randomforge/crafting/terminal_forge")
+local MedalTerminal = G.require("randomforge/compat/medal_terminal_forge")
 local Reforge = G.require("randomforge/refinement/reforge")
 local WorkshopEquipment = G.require("randomforge/compat/workshop_equipment")
 local Meteor = G.require("randomforge/meteors/registration")
@@ -197,6 +198,12 @@ end)
 
 local enabled_mods = G.KnownModIndex and G.KnownModIndex:GetModsToLoad() or {}
 local workshop_equipment, workshop_groups = WorkshopEquipment.Register(enabled_mods)
+if type(AddRecipe2) == "function" then
+    -- Medal registers its recipes after Wyrdsmith's modmain.
+    AddGamePostInit(function()
+        MedalTerminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS, workshop_groups)
+    end)
+end
 LedgerBook.Register({
     AddAction = AddAction,
     AddClientModRPCHandler = AddClientModRPCHandler,
@@ -271,7 +278,7 @@ for prefab in G.pairs(Rules.supported) do
             end
             Upgrade.OnSpawn(inst)
             Upgrade.Install(inst)
-            if not workshop_equipment[inst.prefab] and not Rules.upgrade_only[inst.prefab] then
+            if Terminal.HasRecipe(inst.prefab) then
                 Terminal.Prepare(inst)
             end
         end
