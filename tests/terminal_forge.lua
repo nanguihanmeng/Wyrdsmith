@@ -79,6 +79,7 @@ for prefab, original in pairs(originals) do
 end
 
 local stock = {}
+local learned = {}
 local inventory = {
     Has = function(_, prefab, amount)
         return (stock[prefab] or 0) >= amount
@@ -104,12 +105,20 @@ local replica = {
     CanLearn = function()
         return true
     end,
+    KnowsRecipe = function(_, name, ignore_temp_bonus)
+        assert(ignore_temp_bonus)
+        return learned[name] == true
+    end,
 }
 Terminal.InstallReplica(replica)
 local crystal = assert(AllRecipes.rf_ultimate_armor_blue_crystal)
+local red_crystal = assert(AllRecipes.rf_ultimate_armor_medal_obsidian)
 for _, row in ipairs(expected_cost) do
     stock[row[1]] = row[2]
 end
+assert(not replica:HasIngredients(crystal) and not replica:HasIngredients(red_crystal))
+learned.armor_blue_crystal = true
+assert(not replica:HasIngredients(red_crystal))
 assert(replica:HasIngredients(crystal) and not replica:HasIngredients(spear))
 stock.medal_spacetime_lingshi = 65
 assert(not replica:HasIngredients(crystal.name))
@@ -127,9 +136,16 @@ local builder = {
     inst = player,
     current_prototyper = station,
     CanLearn = replica.CanLearn,
+    KnowsRecipe = replica.KnowsRecipe,
     HasIngredients = replica.HasIngredients,
 }
 Terminal.Install(builder)
+learned.armor_blue_crystal = nil
+assert(not builder:HasIngredients(crystal) and not builder:HasIngredients(red_crystal))
+learned.armor_medal_obsidian = true
+assert(not builder:HasIngredients(crystal) and builder:HasIngredients(red_crystal))
+assert(not replica:HasIngredients(crystal) and replica:HasIngredients(red_crystal))
+learned.armor_blue_crystal = true
 assert(builder:HasIngredients(spear) and builder:HasIngredients(crystal))
 crystal.ingredients[6] = ingredient("medal_spacetime_lingshi", 65)
 assert(not builder:HasIngredients(crystal))

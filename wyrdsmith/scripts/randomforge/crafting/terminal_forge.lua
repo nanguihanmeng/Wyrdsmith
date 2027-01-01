@@ -18,6 +18,8 @@ local blueprints = {
     armorwagpunk = true,
     wagpunkhat = true,
     trident = true,
+    armor_medal_obsidian = true,
+    armor_blue_crystal = true,
 }
 
 local pending = {}
