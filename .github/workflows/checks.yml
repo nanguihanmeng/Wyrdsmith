@@ -22,6 +22,7 @@ jobs:
           lua5.1 tests/constellation.lua
           lua5.1 tests/ledger.lua
           lua5.1 tests/terminal_forge.lua
+          lua5.1 tests/medal_recipe_registration.lua
           lua5.1 tests/starter_ledger.lua
           lua5.1 tests/ledger_screen.lua
           lua5.1 tests/ledger_transport.lua

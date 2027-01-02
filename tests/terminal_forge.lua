@@ -22,8 +22,8 @@ local function add_recipe(name, ingredients, level, recipe)
     AllRecipes[name] = recipe
     return recipe
 end
-local function ingredient(prefab, amount, atlas)
-    return { type = prefab, amount = amount, atlas = atlas }
+local function ingredient(prefab, amount, atlas, _, image)
+    return { type = prefab, amount = amount, atlas = atlas, image = image }
 end
 local function get_recipe(name)
     return AllRecipes[name]
@@ -48,19 +48,13 @@ local _, legion = Workshop.Register({ "workshop-1392778117" })
 Medal.Register(add_recipe, ingredient, tech, strings, legion)
 assert(not Terminal.HasRecipe("neverfade") and not Terminal.HasRecipe("armor_blue_crystal"))
 local _, groups = Workshop.Register({ "workshop-1909182187", "workshop-1392778117" })
-local missing_atlas = "images/medal_spacetime_lingshi.xml"
 function resolvefilepath_soft(path)
-    if path ~= missing_atlas then
+    if path ~= "images/medal_spacetime_lingshi.xml" then
         return path
     end
 end
 Medal.Register(add_recipe, ingredient, tech, strings, groups)
-for prefab in pairs(originals) do
-    assert(not Terminal.HasRecipe(prefab) and AllRecipes["rf_ultimate_" .. prefab] == nil)
-end
 assert(Terminal.HasRecipe("spear") and AllRecipes.rf_ultimate_spear == spear)
-missing_atlas = nil
-Medal.Register(add_recipe, ingredient, tech, strings, groups)
 Medal.Register(add_recipe, ingredient, tech, strings, groups)
 for prefab, original in pairs(originals) do
     assert(AllRecipes[prefab] == original)
@@ -72,8 +66,13 @@ for prefab, original in pairs(originals) do
         assert(recipe.level == tech and recipe.nounlock and recipe.station_tag == Terminal.station_tag)
         assert(#recipe.ingredients == #expected_cost)
         for i, row in ipairs(expected_cost) do
-            assert(recipe.ingredients[i].type == row[1] and recipe.ingredients[i].amount == row[2])
-            assert(recipe.ingredients[i].atlas == "images/" .. row[1] .. ".xml")
+            local material = recipe.ingredients[i]
+            assert(material.type == row[1] and material.amount == row[2])
+            if row[1] == "medal_spacetime_lingshi" then
+                assert(material.atlas == "images/ui.xml" and material.image == "blank.tex")
+            else
+                assert(material.atlas == "images/" .. row[1] .. ".xml" and material.image == nil)
+            end
         end
     end
 end
