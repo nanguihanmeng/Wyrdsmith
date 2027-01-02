@@ -28,18 +28,21 @@ function M.Register(add_recipe, ingredient, tech, strings, workshop_groups)
         return
     end
 
-    -- Check every shared material before adding any of the recipes.
+    -- Ingredient art is local. Keep the recipe set identical for player network fields.
     local atlases = {}
     for _, row in ipairs(cost) do
         local prefab = row[1]
         local atlas = "images/" .. prefab .. ".xml"
-        if resolvefilepath_soft(atlas) == nil then
-            print("[Wyrdsmith] Medal terminal forge recipes skipped: missing " .. atlas)
-            return
+        if resolvefilepath_soft(atlas) ~= nil then
+            atlases[prefab] = atlas
+        else
+            print("[Wyrdsmith] Medal terminal forge ingredient icon unavailable: " .. atlas)
         end
-        atlases[prefab] = atlas
     end
     Terminal.Register(add_recipe, function(prefab, amount)
+        if atlases[prefab] == nil then
+            return ingredient(prefab, amount, "images/ui.xml", nil, "blank.tex")
+        end
         return ingredient(prefab, amount, atlases[prefab])
     end, tech, strings, supported, cost)
 end

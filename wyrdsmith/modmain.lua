@@ -199,8 +199,10 @@ end)
 local enabled_mods = G.KnownModIndex and G.KnownModIndex:GetModsToLoad() or {}
 local workshop_equipment, workshop_groups = WorkshopEquipment.Register(enabled_mods)
 if type(AddRecipe2) == "function" then
-    -- Medal registers its recipes after Wyrdsmith's modmain.
-    AddGamePostInit(function()
+    -- All mod recipes are loaded by world creation, including server mods that
+    -- the client enabled temporarily. Register before player_classified builds
+    -- its network fields from AllRecipes.
+    AddPrefabPostInit("world", function()
         MedalTerminal.Register(AddRecipe2, G.Ingredient, G.TECH.VAULT_REFINE_ONE, G.STRINGS, workshop_groups)
     end)
 end
